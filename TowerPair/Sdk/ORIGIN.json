@@ -29,7 +29,7 @@
     {
       "path": "SpireHost.Driver/HookCache.Previews.cs",
       "input": "58ced96483f849631250ca6768401aff786698ad0e966d5c2aacaebd284b24d1",
-      "output": "2adf92f5890902841e0c87c43ec460f8f0dd907cf84fe8bcf35d0528b2b9d296"
+      "output": "4fc5fad7cd20b9d708a913a6cd611310c3b1feaf2b63ec46af22e1fc70e56fe7"
     },
     {
       "path": "SpireHost.Driver/DrawPileKnowledge.cs",
@@ -79,7 +79,7 @@
     {
       "path": "SpireHost.Obs/Encoding/ObsEncoder.Calc.cs",
       "input": "e1e54ee737b5f048045f2a7eb57cc6062f366f7ce1b7e04a0c1770eca3401cae",
-      "output": "d2407f248a183b8a85b4057f66cc9482d4c73806060de842cc82a7b4b1494df3"
+      "output": "734b222f1dc868588c6ddfa28649e78a6afee943ea39c6e83d7ff360b255dc9c"
     },
     {
       "path": "SpireHost.Obs/Encoding/ObsEncoder.Cards.cs",
@@ -89,7 +89,7 @@
     {
       "path": "SpireHost.Obs/Encoding/ObsEncoder.Combat.cs",
       "input": "6a11a6d71ff5780b2dc765c209936a00ffe6f11c708e35ff28ef89c78a89742a",
-      "output": "08665f8545023c9d2740feb335a6344095fcfbe9cbc38b8aa00f4b1b7057e83a"
+      "output": "856ca64ad1612a931ced5e3d280dd8948ad36d30ba6a71811e3613471628a935"
     },
     {
       "path": "SpireHost.Obs/Encoding/ObsEncoder.cs",
@@ -124,7 +124,7 @@
     {
       "path": "SpireHost.Obs/Encoding/ObsEncoder.PublicV2.cs",
       "input": "5026c648f72abed2283ebeb41e70f40d6b1f4277e89ff4b24554a183c641ffd8",
-      "output": "21b2c8b7a9061b858c83dae0ca4f39a69027774622e6b68c4dc3765a40acea25"
+      "output": "ed5769d635b847f5813b89fd5044c7abd5185dc1f81126b3d0143fd5e6367daf"
     },
     {
       "path": "SpireHost.Obs/Encoding/ObsEncoder.Structured.cs",

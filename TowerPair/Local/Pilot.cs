@@ -33,7 +33,7 @@ internal sealed partial class PairSession
     private void SetPilot(bool on)
     {
         if(on==pilot)return;
-        pilot=on;paused=false;
+        pilot=on;paused=false;ownerSkipped.Clear();
         Invalidate();ClearTip("等局面稳定");
         issued=repeat=0;liveMenu=null;
         ownerIdle=ownerAfter=jointAfter=Time.GetTicksMsec()+430;

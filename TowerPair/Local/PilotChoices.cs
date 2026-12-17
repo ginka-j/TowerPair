@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using MegaCrit.Sts2.Core.Entities.CardRewardAlternatives;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.RestSite;
 using MegaCrit.Sts2.Core.Events;
@@ -75,7 +76,13 @@ internal sealed partial class PairSession
                     offer._options.Any(o=>o.Card==card) && offer.GetCardHolder(card) is {} holder)
                 {offer.SelectCard(holder);return true;}
                 if(a.Verb==Verb.ChooseOption && i>=0 && offer._extraOptions?.ElementAtOrDefault(i)==a.Source.Object)
-                {offer.OnAlternateRewardSelected(i);return true;}
+                {
+                    offer.OnAlternateRewardSelected(i);
+                    if (a.Source.Object is CardRewardAlternative { OptionId: "Skip" }
+                        && d.Context is CardRewardContext skipped)
+                        ownerSkipped.Add(skipped.Reward);
+                    return true;
+                }
                 return false;
             case DecisionKind.Reward when top is NRewardsScreen result:
                 if(a.Verb==Verb.Proceed && result._proceedButton.IsEnabled)

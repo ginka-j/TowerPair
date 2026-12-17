@@ -45,17 +45,22 @@ public static class Entry
     public static void Start()
     {
         var game = MegaCrit.Sts2.Core.Debug.ReleaseInfoManager.Instance.ReleaseInfo;
-        if (game?.MainAssemblyHash != -1918903744 || game.Version!="v0.114.0")
+        if (game is not { Version: "v0.114.0", MainAssemblyHash: -1918903744 }
+#if BUNDLED_MODEL
+            and not { Version: "v0.115.0", MainAssemblyHash: 241414375 }
+#endif
+            )
         {
-            Log("此版本仅适配 v0.114.0，已跳过加载。"); return;
+            Log($"当前游戏版本或程序集不匹配（{game?.Version}），已跳过加载。请查看 TowerPair 发布页。"); return;
         }
         var hooks=new Harmony("towerpair.local");
         try
         {
+            GameApi.Install(hooks, game.Version);
             hooks.PatchAll(typeof(Entry).Assembly);
             SpireHost.Driver.Combat.SelectionCapture.Install();
 #if BUNDLED_MODEL
-            Log("Mod ready 0.4.2 (in-process, CPU, online local seat only)");
+            Log($"Mod ready {typeof(Entry).Assembly.GetName().Version!.ToString(3)} (in-process, CPU, online local seat only, {game.Version})");
 #elif PLAYER_BUILD
             Log("Mod ready 0.3.0 (in-process)");
 #else

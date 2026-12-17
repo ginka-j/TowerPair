@@ -63,7 +63,7 @@ public static partial class PlayLeft
     static bool campUsed;
     static int hudStage;
     static bool autoClicked;
-    static ulong runButtons;
+    static ulong runButtons, gameOverAt;
     static string prevText="";
     static void Update()
     {
@@ -122,6 +122,10 @@ public static partial class PlayLeft
                 stage++;next=now+1100;break;
               case (1,NMultiplayerSubmenu hostModes) when Arg("MODES")=="host":
                 hostModes.OnHostPressed(hostModes._hostButton);next=now+1280;break;
+              // Before the first completed run, the game skips mode selection.
+              case (1,NCharacterSelectScreen) when Arg("MODES")=="host":
+                Log("new profile opened host character selection directly");
+                stage=2;next=now+350;break;
               case (1,NSubmenu modes) when Arg("MODES")!="" && modes is NSingleplayerSubmenu or NMultiplayerHostSubmenu:
                 if(modes.GetNodeOrNull<Button>("TowerPairMode") is not {Visible:true} link)return;
                 var mrect=link.GetGlobalRect();
@@ -193,7 +197,7 @@ public static partial class PlayLeft
                     Log("QA offer removed after friend joined");
                     lobby.SetReady(true);stage++;next=now+1000;break;
                 }
-                if(Arg("DIRECT")=="yes" && lobby.Players.Count==1)
+                if((Arg("DIRECT")=="yes" || Arg("MODES")=="host") && lobby.Players.Count==1)
                 {
                     var button=select.FindChild("AddCompanion",true,false) as Button;
                     if(button==null || button.Disabled || !button.IsVisibleInTree())return;
@@ -219,7 +223,7 @@ public static partial class PlayLeft
                     InputSeed("ABC");InputSeed("");
                     if(lobby.Seed!=null)throw new Exception("clearing seed should restore random");
                     InputSeed(Arg("SEED").ToLowerInvariant());
-                    if(lobby.Seed!=Arg("SEED") || game.DebugSeedOverride!=null)throw new Exception("bad local seed");
+                    if(lobby.Seed!=SeedHelper.CanonicalizeSeed(Arg("SEED")) || game.DebugSeedOverride!=null)throw new Exception("bad local seed");
                     Log("Seed entry "+lobby.Seed+" "+seed.GetGlobalRect());
                 }
                 lobby.SetReady(true);stage++;next=now+1100;break;
@@ -228,9 +232,16 @@ public static partial class PlayLeft
             }
             return;
         }
+        if (Arg("FULLRUN")=="yes" && rm.IsGameOver)
+        {
+            if (gameOverAt==0)gameOverAt=now;
+            if (now-gameOverAt<5000)return;
+            Log($"PASS game over floor={run.TotalFloor} winTime={rm.WinTime} hp={string.Join(",",run.Players.Select(p=>p.Creature.CurrentHp))}");
+            next=ulong.MaxValue;tree!.Quit();return;
+        }
         if(peerTest && CheckPeer(now,run))return;
         if(rm.NetService?.IsGameLoading!=false||run.CurrentRoom==null)return;
-        if(Arg("UISEED")=="yes" && run.Rng.StringSeed!=Arg("SEED"))throw new Exception("run seed mismatch");
+        if(Arg("UISEED")=="yes" && run.Rng.StringSeed!=SeedHelper.CanonicalizeSeed(Arg("SEED")))throw new Exception("run seed mismatch");
         int goal=int.Parse(Arg("GOAL","1"));
         if((Arg("ACT")=="yes" && run.CurrentActIndex>0) || (Arg("ACT")!="yes" && run.TotalFloor>=goal && (goal!=1||combat.IsInProgress)))
         {

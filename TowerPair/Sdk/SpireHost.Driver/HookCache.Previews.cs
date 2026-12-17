@@ -808,7 +808,7 @@ internal sealed partial class HookCache
 
     private static decimal PreviewDamageResultSum(IRunState runState, ICombatState? combatState, Creature target, decimal damage, ValueProp props, Creature? dealer, CardModel cardSource)
     {
-        List<DamageResult> list = CreatureCmd.GetDamageResultsPreview(runState, combatState, target, damage, props, dealer, cardSource);
+        List<DamageResult> list = global::TowerPair.Local.GameApi.Damage(runState, combatState, target, damage, props, dealer, cardSource);
         int sum = 0;
         for (int i = 0; i < list.Count; i++)
         {

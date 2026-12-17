@@ -20,6 +20,9 @@ namespace TowerPair.Local;
 internal sealed partial class PairSession
 {
     // Advice only describes a row. The explicit auto switch controls any local action.
+    // The game's Skip returns to the loot list without completing the reward.
+    // Only filter this exact object from autopilot. Manual players can still reopen it.
+    private readonly HashSet<Reward> ownerSkipped = new(ReferenceEqualityComparer.Instance);
     private int coachTicket;
     private Task<int>? tip;
     private bool displayed;
@@ -160,6 +163,7 @@ internal sealed partial class PairSession
                 for(int i=0;i<set.Rewards.Count;i++)
                 {
                     var r=set.Rewards[i];
+                    if(pilot && ownerSkipped.Contains(r) && !set.DisallowSkipping)continue;
                     if(r.SuccessfullySelected || r.ParentRewardSet!=null || r is LinkedRewardSet || (r is PotionReward && !Left.HasOpenPotionSlots))continue;
                     menu.Add(Verb.ChooseOption,LocalSeat,GameRef.OfReward(r,i),flags:r is GoldReward?ActionFlags.AutoGold:ActionFlags.None);
                 }

@@ -47,6 +47,15 @@ def check(label):
             if not event.startswith(('S2 data sync','S2 ReadyToBeginEnemyTurnAction')):
                 expect(not paused)
         elif event.startswith('Model '):expect(bot and event.endswith(' S2'))
+    # The extra acknowledgement only exists on 0.115, and only a companion
+    # may send it. Never signal for a guest in an actual multiplayer room.
+    shopAck=text.count('[TowerPair] Companion left shop')
+    if shopAck and (not bot or 'v0.115.0' not in text):
+        raise RuntimeError(f'{label} unexpected shop companion')
+    if 'v0.115.0' in text and bot and '[TowerPair] Mod ready 0.4.3' in text:
+        rooms=re.findall(r'\[TowerPair\] Floor [0-9]+ (\w+)',text)
+        if rooms and shopAck < rooms[:-1].count('MerchantRoom'):
+            raise RuntimeError(f'{label} missing merchant exit')
     if 'switch step' in text:
         if not ('switch PASS' in text and handoffs>=2 and pauses>=1):
             raise RuntimeError(f'{label} incomplete takeover test')

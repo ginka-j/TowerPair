@@ -2,14 +2,22 @@
 
 一个人也能开《杀戮尖塔 2》的双人局。你出自己的牌，AI 打队友那一手。想看两个 AI 怎么配合，点「全自动」。想接回来，点「我来操作」。
 
-**Windows · 游戏 v0.114.0 · MOD 0.4.2**
+**Windows · TowerPair 0.4.3 · 游戏 v0.115.0 和 v0.114.0**
 
-[下载完整版（约 1.27 GB）](https://github.com/ginka-j/TowerPair/releases/download/v0.4.2/TowerPair-0.4.2-Full.zip) · [所有版本和校验值](https://github.com/ginka-j/TowerPair/releases) · [安装与卸载](PlayerMod/README.Full.md) · [从源码编译](PlayerMod/BUILD.md)
+[下载完整版（约 1.27 GB）](https://github.com/ginka-j/TowerPair/releases/latest) · [所有版本和校验值](https://github.com/ginka-j/TowerPair/releases) · [安装与卸载](PlayerMod/README.Full.md) · [从源码编译](PlayerMod/BUILD.md)
 
 ## 怎么装
 
+先看游戏主菜单右上角的版本号，或查看游戏目录里的 `release_info.json`。下载页里找支持这个版本的 `-Full.zip`。如果游戏版本不在支持列表，先别装。Steam 的正式版和测试版可能不同，更新游戏前也请先核对。
+
+有能操作电脑的 Agent，可以直接发这句话
+
+> 帮我从 https://github.com/ginka-j/TowerPair 安装适配我当前《杀戮尖塔 2》版本的 AI 双排 MOD。校验完整版安装包，备份旧版，别动存档。不兼容就先告诉我，别切换游戏分支。
+
+### 自己安装
+
 1. 退出游戏。在 Steam 库里右键游戏，点「管理 → 浏览本地文件」。
-2. 解压 `TowerPair-0.4.2-Full.zip`，把里面的 `TowerPair` 文件夹放进游戏目录下的 `mods`。检查 `mods/TowerPair/TowerPair.dll`，中间只应有一层 TowerPair。旧版先移出 `mods`，停用旧教练 Sts2LiveCoach。
+2. 如有旧版，先把原来的 TowerPair 文件夹移到游戏目录外备份。解压 `TowerPair-0.4.3-Full.zip`，把里面的 `TowerPair` 文件夹放进游戏目录下的 `mods`。检查 `mods/TowerPair/TowerPair.dll`，中间只应有一层 TowerPair。
 3. 用 Steam 启动，按提示启用 MOD。主菜单「多人模式」右边点「AI 双排」，或者进多人模式点上方的「本地双排」。选自己，点「换队友」，填种子或留空随机。
 
 **存档提醒**　AI 双排用当前 MOD 档案的多人存档位。还有别的联机局时，请换空闲档案。GitHub 自动生成的 Source code 只含源码。游玩请下载文件名带 Full 的压缩包，里面已有模型，无需 Python、API 或独立显卡。
@@ -22,7 +30,7 @@
 | 两位真人 | 照常从「多人模式」建房或加入。安装者可以看建议、托管自己的角色。双方都装时各管各的。 |
 | 三人或四人房 | 保留游戏原有玩法，双排面板和托管不启用。 |
 
-Steam 实测房主装 0.4.2，好友没装 TowerPair、装有其他 MOD，两人能进入开局事件。还没验证完全无 MOD 的好友端和整局真人联机。其他影响玩法的 MOD 仍要匹配。[查看实测范围和已知问题](TESTING.md)
+游戏 v0.114.0 的 Steam 好友房实测中，房主装 0.4.2，好友没装 TowerPair、装有其他 MOD，两人能进入开局事件。还没验证完全无 MOD 的好友端和整局真人联机。其他影响玩法的 MOD 仍要匹配。[查看实测范围和已知问题](TESTING.md)
 
 ## 进局后
 
@@ -34,7 +42,7 @@ Steam 实测房主装 0.4.2，好友没装 TowerPair、装有其他 MOD，两人
 | F10 | 暂停或继续 AI。已提交的动作仍会结算。 |
 | F8 | 收起或展开面板。拖动标题可换位置。 |
 
-自动选牌偶尔会重新打开刚跳过的奖励。需要自己选牌时先点「我来操作」。本地 AI 局可能不计入生涯胜场或解锁进度。
+0.4.3 修复了全自动跳过卡牌奖励后又点回去的问题。需要自己选牌时先点「我来操作」。本地 AI 局可能不计入生涯胜场或解锁进度。
 
 [反馈问题](https://github.com/ginka-j/TowerPair/issues)时请写游戏和 MOD 版本、双方角色、楼层、手动或全自动。截图请遮住账号。无需上传存档或整份日志。
 

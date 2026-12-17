@@ -22,7 +22,7 @@ internal sealed partial class PairSession
     {
         ResetExtras();exchange=null;campPick=null;mend=false;stopAtShop=false;chestOpened=false;
         campActions=0;purchases=0;voteRound=int.MinValue;
-        taking=null;pickup=null;passed.Clear();
+        taking=null;pickup=null;passed.Clear();ownerSkipped.Clear();
     }
     private string WaypointName(LegalAction a)
     {

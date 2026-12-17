@@ -4,9 +4,9 @@
 
 ## 依赖
 
-使用 Windows、.NET 9 SDK、自己安装的《杀戮尖塔 2》v0.114.0、由该版本生成的仅编译用 publicized `sts2.dll`。游戏运行时仍使用原厂程序集。请勿上传游戏程序集。
+使用 Windows、.NET 9 SDK、自己安装的《杀戮尖塔 2》v0.115.0 或 v0.114.0、由该版本生成的仅编译用 publicized `sts2.dll`。游戏运行时仍使用原厂程序集。请勿上传游戏程序集。
 
-需要生成编译引用时，可用 [SpireNet](https://github.com/YuuLuo/spirenet) 的 host/tools/Publicizer。选择与 v0.114.0 对应的版本，在 SpireNet 目录按其 host/README.md 准备游戏引用，运行 host/make-publicized.ps1 生成 host/publicized/sts2.dll。只在本机操作，切勿把编译引用覆盖进游戏。
+需要生成编译引用时，可用 [SpireNet](https://github.com/YuuLuo/spirenet) 的 host/tools/Publicizer。在本地编译这个工具。将对应游戏目录内的原厂 sts2.dll 作为输入，另选一个全新目录输出编译引用。使用工具的 --expect-sha256 参数指定下表中的原厂摘要。只在本机操作，切勿把编译引用覆盖进游戏。
 
 在 TowerPair 源码根目录的 PowerShell 中执行以下命令，替换两个本机路径。
 
@@ -14,9 +14,14 @@
 .\tools\build_player.ps1 -Game '游戏根目录' -Api '本机的编译引用\sts2.dll'
 ```
 
-默认构建完整版，输出在 `PlayerMod/bin/Full/net9.0`。加 `-Lite` 构建纯规则版，输出在 `PlayerMod/bin/Release/net9.0`。脚本只编译，不会启动和改动游戏。
+默认构建完整版，输出在 `PlayerMod/bin/Full/net9.0`。仅旧版游戏 v0.114.0 可加 `-Lite` 构建纯规则版，输出在 `PlayerMod/bin/Release/net9.0`。脚本只编译，不会启动和改动游戏。
 
-如果系统禁用了 PowerShell 脚本，可在源码根目录用以下等价的 .NET 命令构建完整版。先确认原厂 sts2.dll 的 SHA-256 为 ddceb87905b6096deb7be975922e24a53992453675df26df545b1c46b1826c5d。
+如果系统禁用了 PowerShell 脚本，可在源码根目录用以下等价的 .NET 命令构建完整版。先核对游戏版本及两个文件的 SHA-256。编译脚本会检查同一行的两个摘要。
+
+| 游戏 | 原厂 sts2.dll | Publicizer 编译引用 |
+|---|---|---|
+| v0.115.0 | `395dc11003ea6abed934d9ce13cec62c151715b30399a0d7805978a4e3bdbbf0` | `9a9bed52ed0030be4ef374e300aa1bf0acb1def3597e5d5045916c24032d5a9a` |
+| v0.114.0 | `ddceb87905b6096deb7be975922e24a53992453675df26df545b1c46b1826c5d` | `684fb1222ef5d81527a1d3693c85f37dfb34a4f653f58b9b88897cccfdc9b7e2` |
 
 ```powershell
 dotnet build .\PlayerMod\PlayerMod.csproj -c Release -p:WithNetwork=true "-p:Runtime=游戏根目录\data_sts2_windows_x86_64" "-p:Api=本机的编译引用\sts2.dll"
@@ -24,13 +29,17 @@ dotnet build .\PlayerMod\PlayerMod.csproj -c Release -p:WithNetwork=true "-p:Run
 
 ## 组装测试包
 
-完整版的 34 个权重文件请从 [当前版本的玩家包](https://github.com/ginka-j/TowerPair/releases/download/v0.4.2/TowerPair-0.4.2-Full.zip) 解压到本地。完整包把 `TowerPair.dll`、`TowerPair.json` 和对应版本的 `Weights` 放在同一目录。下列打包脚本需要 Python 3.11 或更新版本。运行 MOD 无需 Python。
+完整版的 34 个权重文件请从 [当前版本的玩家包](https://github.com/ginka-j/TowerPair/releases/download/v0.4.3/TowerPair-0.4.3-Full.zip) 解压到本地。完整包把 `TowerPair.dll`、`TowerPair.json` 和对应版本的 `Weights` 放在同一目录。下列打包脚本需要 Python 3.11 或更新版本。运行 MOD 无需 Python。
 
 ```powershell
 python tools/package_player.py --full --weights '解压后的完整版\TowerPair\Weights'
 ```
 
 轻量版构建后可执行 `python tools/package_player.py`。脚本检查文件列表、版本、模型摘要、二进制依赖与压缩包内容。打包输出在 `发布`，不应提交到 Git 历史。
+
+## 兼容范围
+
+完整版在启动时核对游戏版本及主程序集标识。Local/GameApi.cs 会在启用补丁前绑定对应的伤害预览、旋律和指挥棒接口。模型仍用训练时的 v0.114.0 词表。接口适配不代表新版本胜率相同。测试时可以用 TQ_FULLRUN=yes 和 TQ_GOAL=99 在隔离副本记录整局结束，结果以该次游戏历史为准。
 
 ## 代码结构
 
