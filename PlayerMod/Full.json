@@ -1,0 +1,9 @@
+{
+ "id": "TowerPair",
+ "name": "AI 双排 · TowerPair",
+ "version": "0.4.2",
+ "author": "TowerPair",
+ "description": "单屏可带一位 AI 队友。和朋友正常双人联机时，只有安装者能看自己的建议、托管自己的角色。无需队友安装。模型在本机 CPU 运行。",
+ "has_pck": false, "has_dll": true, "affects_gameplay": false,
+ "dependencies": [], "min_game_version": "0.114.0"
+}

@@ -1,0 +1,25 @@
+# Never commit the private game, sessions, weights, binary references or test data.
+.local/
+.cache/
+.run/
+bin/
+obj/
+*.lnk
+*.pt
+*.onnx
+*.tpw
+*.case
+*.example
+发布/
+*.save
+*.dll
+*.pck
+*.exe
+*.log
+*.zip
+*.obs
+# The SDK source folder also matches *.obs on case-insensitive file systems.
+!/TowerPair/Sdk/SpireHost.Obs/
+__pycache__/
+*.pyc
+.private/

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <AssemblyName>TowerPair</AssemblyName>
+    <LangVersion>13</LangVersion>
+    <Nullable>enable</Nullable>
+    <Version>0.3.0</Version>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)/..=/TowerPair</PathMap>
+    <NoWarn>$(NoWarn);CS0436;CS0618;MSB3277</NoWarn>
+    <DefineConstants>$(DefineConstants);PLAYER_BUILD</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(WithNetwork)' == 'true'">
+    <Version>0.4.2</Version>
+    <DefineConstants>$(DefineConstants);BUNDLED_MODEL</DefineConstants>
+    <OutputPath>bin/Full/</OutputPath>
+    <IntermediateOutputPath>obj/Full/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="sts2" HintPath="$(Api)" Private="false"/>
+    <Reference Include="GodotSharp" HintPath="$(Runtime)/GodotSharp.dll" Private="false"/>
+    <Reference Include="0Harmony" HintPath="$(Runtime)/0Harmony.dll" Private="false"/>
+    <Compile Include="../TowerPair/*.cs;../TowerPair/Local/*.cs;../TowerPair/Observations/Session.cs;../TowerPair/Observations/NoProfiling.cs;../TowerPair/Sdk/**/*.cs"/>
+    <Compile Include="*.cs" Exclude="ModelWorker.cs"/>
+    <Compile Include="ModelWorker.cs;Inference/**/*.cs" Condition="'$(WithNetwork)' == 'true'"/>
+    <EmbeddedResource Include="../TowerPair/Sdk/vocab/vocab.json" LogicalName="TowerPair.vocab"/>
+    <None Update="TowerPair.json" CopyToOutputDirectory="PreserveNewest" Condition="'$(WithNetwork)' != 'true'"/>
+    <None Update="Full.json" TargetPath="TowerPair.json" CopyToOutputDirectory="PreserveNewest" Condition="'$(WithNetwork)' == 'true'"/>
+  </ItemGroup>
+</Project>

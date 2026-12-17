@@ -1,0 +1,9 @@
+{
+ "id": "TowerPair",
+ "name": "AI 双排 · TowerPair",
+ "version": "0.3.0",
+ "author": "TowerPair",
+ "description": "在主菜单点击 AI 双排，选择队友。进局后可以自己打或全自动。自带本地策略。",
+ "has_pck": false, "has_dll": true, "affects_gameplay": true,
+ "dependencies": [], "min_game_version": "0.114.0"
+}

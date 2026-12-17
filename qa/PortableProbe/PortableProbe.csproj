@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+  <TargetFramework>net9.0</TargetFramework><OutputType>Exe</OutputType>
+  <LangVersion>13</LangVersion><Nullable>enable</Nullable><DebugType>portable</DebugType>
+  <NoWarn>$(NoWarn);CS8625;CS8669</NoWarn>
+ </PropertyGroup>
+ <ItemGroup>
+   <Compile Include="../../PlayerMod/Inference/**/*.cs"/>
+ </ItemGroup>
+</Project>

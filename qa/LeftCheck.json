@@ -1,0 +1,12 @@
+{
+  "id": "LeftCheck",
+  "name": "isolated QA actor",
+  "version": "0.1.0",
+  "author": "TowerPair QA",
+  "description": "Development mock. Never distribute.",
+  "has_pck": false,
+  "has_dll": true,
+  "affects_gameplay": true,
+  "dependencies": [],
+  "min_game_version": "0.114.0"
+}
