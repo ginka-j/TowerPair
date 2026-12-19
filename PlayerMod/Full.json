@@ -1,7 +1,7 @@
 {
  "id": "TowerPair",
  "name": "AI 双排 · TowerPair",
- "version": "0.5.0",
+ "version": "0.5.1",
  "author": "TowerPair",
  "description": "本地可带 1 至 3 位 AI 队友。2 至 4 人真人联机时，只给安装者自己的角色提供建议或托管。三、四人试用，沿用双人模型。",
  "has_pck": false, "has_dll": true, "affects_gameplay": false,

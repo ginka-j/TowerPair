@@ -21,8 +21,8 @@ using MegaCrit.Sts2.Core.TestSupport;
 
 namespace TowerPair.Tests;
 
-// QA only. Two independent headless sandboxes, local files instead of sockets.
-// Messages are relayed byte for byte. Both games construct their own version
+// QA only. Two to four headless sandboxes, local files instead of sockets.
+// Messages are relayed byte for byte. All clients construct their own version
 // info and execute the normal lobby, handshake and action synchronizers.
 public static partial class PlayLeft
 {
@@ -30,13 +30,16 @@ public static partial class PlayLeft
     static bool SendingHost=>Arg("RELAY")=="host";
     static string relayRoot="";
     static int outgoing,incoming;
+    static ulong me;
+    static readonly int[] sent=new int[5],received=new int[5],played=new int[5];
     static string Mark(string name)=>Path.Combine(relayRoot,name);
     static void Signal(string name)=>File.WriteAllText(Mark(name),"1");
     static bool Has(string name)=>File.Exists(Mark(name));
-    static string Packet(bool host,int i)=>Mark((host?"host":"client")+i.ToString("D7")+".dat");
-    static void Emit(byte[] data,int length,NetTransferMode mode,int channel)
+    static string Packet(ulong from,ulong to,int i)=>Mark($"{from}_{to}_{i:D7}.dat");
+    static void Emit(ulong peer,byte[] data,int length,NetTransferMode mode,int channel)
     {
-        string path=Packet(SendingHost,outgoing++);
+        string path=Packet(me,peer,sent[peer]++);
+        outgoing++;
         using(var writer=new BinaryWriter(new FileStream(path+".new",FileMode.CreateNew,System.IO.FileAccess.Write)))
         {
             writer.Write((int)mode);writer.Write(channel);writer.Write(data,0,length);
@@ -47,7 +50,7 @@ public static partial class PlayLeft
     {
         for(int i=0;i<64;i++)
         {
-            var path=Packet(!SendingHost,incoming);
+            var path=Packet(id,me,received[id]);
             if(!File.Exists(path))return;
             // On Windows a renamed file can be observed while the OS still
             // has an exclusive handle. Retry the same packet next frame.
@@ -61,7 +64,7 @@ public static partial class PlayLeft
             if(size<0 || size>16777216)throw new Exception("Invalid sandbox message size");
             var bytes=input.ReadBytes(size);
             if(bytes.Length!=size)throw new EndOfStreamException();
-            ++incoming;
+            ++incoming;++received[id];
             sink.OnPacketReceived(id,bytes,mode,channel);
         }
     }
@@ -70,9 +73,9 @@ public static partial class PlayLeft
         readonly INetHostHandler host;
         public LocalHost(INetHostHandler handler):base(handler)=>host=handler;
         public override ulong NetId=>1;
-        bool active,linked,ended;
+        bool active; readonly SortedSet<ulong> linked=new(), ended=new();
         public override bool IsConnected=>active;
-        public override IEnumerable<ulong> ConnectedPeerIds=>linked?new ulong[]{2}:Array.Empty<ulong>();
+        public override IEnumerable<ulong> ConnectedPeerIds=>linked.ToArray();
         public override Task<NetErrorInfo?> StartHost(int clients)
         {active=true;return Task.FromResult<NetErrorInfo?>(null);}
         public override void SetHostIsClosed(bool closed){}
@@ -83,22 +86,26 @@ public static partial class PlayLeft
 #else
         public override void DisconnectClient(ulong id,NetError error,bool now=false,string? debugReason=null)
 #endif
-        {linked=false;ended=true;Log($"peer disconnected {error}");}
+        {linked.Remove(id);ended.Add(id);Log($"peer {id} disconnected {error}");}
         public override void SendMessageToClient(ulong id,byte[] data,int length,NetTransferMode mode,int channel=0)
-        {if(id!=2)throw new Exception("Unexpected client");Emit(data,length,mode,channel);}
+        {if(id<2 || id>(ulong)seatsWanted)throw new Exception("Unexpected client");Emit(id,data,length,mode,channel);}
         public override void SendMessageToAll(byte[] data,int length,NetTransferMode mode,int channel=0)
-        {if(linked)Emit(data,length,mode,channel);}
+        {foreach(ulong id in linked.ToArray())Emit(id,data,length,mode,channel);}
         public override void Update()
         {
-            if(!linked && !ended && Has("client.ready")){linked=true;host.OnPeerConnected(2);}
-            if(linked)PollPackets(host,2);
+            for(ulong id=2;id<= (ulong)seatsWanted;id++)
+            {
+                if(!linked.Contains(id) && !ended.Contains(id) && Has($"client{id}.ready") && (id==2||Has($"client{id-1}.joined")))
+                {linked.Add(id);host.OnPeerConnected(id);}
+                if(linked.Contains(id))PollPackets(host,id);
+            }
         }
     }
     sealed class LocalGuest:NetClient
     {
         readonly INetClientHandler client;
         public LocalGuest(INetClientHandler handler):base(handler)=>client=handler;
-        public override ulong NetId=>2;
+        public override ulong NetId=>me;
         public override ulong HostNetId=>1;
         bool active=true;
         public override bool IsConnected=>active;
@@ -107,7 +114,7 @@ public static partial class PlayLeft
         {active=false;Log($"client disconnected {error}");}
         public override void Update(){if(active)PollPackets(client,1);}
         public override void SendMessageToHost(byte[] data,int length,NetTransferMode mode,int channel=0)
-            =>Emit(data,length,mode,channel);
+            =>Emit(1,data,length,mode,channel);
     }
     sealed class AttachLocal:IClientConnectionInitializer
     {
@@ -116,15 +123,19 @@ public static partial class PlayLeft
         public Task<NetErrorInfo?> Connect(INetClientGameService svc,CancellationToken token=default)
         {
             svc.Initialize(new LocalGuest(svc),PlatformType.None);
-            svc.OnConnectedToHost();Signal("client.ready");
+            svc.OnConnectedToHost();Signal($"client{me}.ready");
             return Task.FromResult<NetErrorInfo?>(null);
         }
     }
     static Task? join;
-    static int one,two;
+
     static ulong finishAt;
     static void OpenRelay(NMultiplayerSubmenu menu)
     {
+        if (seatsWanted is < 2 or > 4 ||
+            !ulong.TryParse(Arg("CLIENTID",SendingHost?"1":"2"),out me) ||
+            me<1 || me>(ulong)seatsWanted || SendingHost!=(me==1))
+            throw new Exception("invalid test player and team size");
         var name=Arg("RELAYID");
         if(name.Length!=16 || !name.All(Uri.IsHexDigit))throw new Exception("invalid QA run id");
         var root=new DirectoryInfo(OS.GetUserDataDir()).Parent?.Parent?.Parent;
@@ -138,9 +149,9 @@ public static partial class PlayLeft
         if(SendingHost)
         {
             var svc=new NetHostGameService(local);
-            if(svc.StartTestHost(new LocalHost(svc),1).Result.HasValue)throw new Exception("test room");
+            if(svc.StartTestHost(new LocalHost(svc),seatsWanted-1).Result.HasValue)throw new Exception("test room");
             var select=menu._stack.GetSubmenuType<NCharacterSelectScreen>();
-            select.InitializeMultiplayerAsHost(svc,2);
+            select.InitializeMultiplayerAsHost(svc,seatsWanted);
             menu._stack.Push(select);
             Signal("host.ready");
         }
@@ -159,7 +170,7 @@ public static partial class PlayLeft
         if(joined.joinResponse is not {} response)throw new Exception("expected standard lobby");
         var screen=menu._stack.GetSubmenuType<NCharacterSelectScreen>();
         screen.InitializeMultiplayerAsClient(flow.NetService,response);
-        menu._stack.Push(screen);
+        menu._stack.Push(screen);Signal($"client{me}.joined");
     }
     [HarmonyPatch(typeof(GameAction),nameof(GameAction.Execute))]
     static class RecordTurn
@@ -167,31 +178,30 @@ public static partial class PlayLeft
         static void Prefix(GameAction __instance)
         {
             if(!UsingRelay || __instance is not PlayCardAction)return;
-            if(__instance.OwnerId==1)one++;
-            else if(__instance.OwnerId==2)two++;
-            else throw new Exception("third seat in paired game");
-            Log($"executing card {__instance.OwnerId} totals={one},{two}");
+            if(__instance.OwnerId<1 || __instance.OwnerId>(ulong)seatsWanted)throw new Exception("unexpected network seat");
+            played[__instance.OwnerId]++;
+            Log($"executing card {__instance.OwnerId} totals={string.Join(",",played.Skip(1).Take(seatsWanted))}");
         }
     }
     static bool CheckRelay(ulong now,RunState run)
     {
         if(join?.IsFaulted==true)throw join.Exception!;
-        if(run.Players.Count!=2 || run.Players.Any(p=>p.NetId!=1 && p.NetId!=2))
+        if(run.Players.Count!=seatsWanted || !run.Players.Select(p=>(int)p.NetId).SequenceEqual(Enumerable.Range(1,seatsWanted)) || RunManager.Instance.NetService.NetId!=me)
             throw new Exception("incorrect players");
         var hud=tree!.Root.GetNodeOrNull<CanvasLayer>("TowerPairHud");
         if(Arg("AUTO")!="yes" && hud!=null)throw new Exception("unexpected HUD on manual client");
-        if(one==0 || two==0 || (Arg("THROUGH")=="yes" && run.TotalFloor<3))return false;
+        if(played.Skip(1).Take(seatsWanted).Any(p=>p==0) || (Arg("THROUGH")=="yes" && run.TotalFloor<3))return false;
         if(Arg("AUTO")=="yes" && (hud==null || !autoClicked))throw new Exception("no auto on local side");
         if(finishAt==0)
         {
             finishAt=now+1800;
-            Signal(Arg("RELAY")+".played");
+            Signal($"user{me}.played");
         }
-        if(now<finishAt || !Has("host.played") || !Has("client.played"))return true;
+        if(now<finishAt || !Enumerable.Range(1,seatsWanted).All(i=>Has($"user{i}.played")))return true;
         var battle=CombatManager.Instance.DebugOnlyGetState();
         string enemies=battle==null?"clear":string.Join(",",battle.Enemies.Select(e=>e.CurrentHp));
         string roster=string.Join(" ",run.Players.Select(p=>$"{p.Creature.CurrentHp}/{p.Deck.Cards.Count}/{p.Gold}"));
-        Log($"PASS paired {Arg("RELAY")} seat={RunManager.Instance.NetService.NetId} hud={hud!=null} played={one},{two} sent={outgoing} received={incoming} floor={run.TotalFloor} enemy={enemies} roster={roster}");
+        Log($"PASS paired {Arg("RELAY")} seat={RunManager.Instance.NetService.NetId} hud={hud!=null} played={string.Join(",",played.Skip(1).Take(seatsWanted))} sent={outgoing} received={incoming} floor={run.TotalFloor} enemy={enemies} roster={roster}");
         tree.Quit();next=ulong.MaxValue;return true;
     }
 }

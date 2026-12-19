@@ -1,13 +1,15 @@
-# TowerPair 0.5.0 · AI 双排
+# TowerPair 0.5.1 · AI 双排
 
 Windows 游戏 v0.111.1（正式版）、v0.115.0（测试版）和 v0.114.0 共用这一份安装包。兼容的是这三个版本，其他版本会跳过加载。三、四人试用，沿用双人模型。
+
+0.5.1 修正了长时间等待敌人行动后全自动意外切回手动的问题。仍可随时点「我来操作」。
 
 ## 安装或更新
 
 1. 退出游戏。已经订阅 [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3857801451) 的玩家，让 Steam 更新即可。手动安装和工坊订阅只保留一种。
-2. 如需手动安装，在 Steam 库右键游戏，点「管理 → 浏览本地文件」。把旧的 `mods/TowerPair` 移到游戏目录外备份。将 `TowerPair-0.5.0-Full.zip` 中整个 `TowerPair` 文件夹解压到 `mods` 下，没有 `mods` 就新建一个。
+2. 如需手动安装，在 Steam 库右键游戏，点「管理 → 浏览本地文件」。把旧的 `mods/TowerPair` 移到游戏目录外备份。将 `TowerPair-0.5.1-Full.zip` 中整个 `TowerPair` 文件夹解压到 `mods` 下，没有 `mods` 就新建一个。
 3. 手动版检查 `mods/TowerPair` 下直接能看到 `TowerPair.dll`、`TowerPair.json` 和 `Weights`。不要多套一层。启动游戏，按提示开启模组和 TowerPair。若游戏提示重启，请重启。
-4. 在游戏模组列表确认版本为 0.5.0。游戏本体无需改动。模型使用本机 CPU。
+4. 在游戏模组列表确认版本为 0.5.1。游戏本体无需改动。模型使用本机 CPU。
 
 ## 本机开一局
 
@@ -41,6 +43,6 @@ Windows 游戏 v0.111.1（正式版）、v0.115.0（测试版）和 v0.114.0 共
 
 如需卸载，先完成要保留的本地局，再退出游戏。工坊版取消订阅，手动版将整个文件夹移出 `mods`。保留原存档。
 
-[项目与源码](https://github.com/ginka-j/TowerPair) · [实测记录](https://github.com/ginka-j/TowerPair/blob/v0.5.0/TESTING.md) · [问题反馈](https://github.com/ginka-j/TowerPair/issues)
+[项目与源码](https://github.com/ginka-j/TowerPair) · [实测记录](https://github.com/ginka-j/TowerPair/blob/v0.5.1/TESTING.md) · [问题反馈](https://github.com/ginka-j/TowerPair/issues)
 
 TowerPair 新增代码按 MIT 许可开源，见安装包内同目录的 `LICENSE`。本 MOD 由社区制作。《杀戮尖塔 2》及其内容归 Mega Crit 所有。双人策略基于 YuuLuo 的 [SpireNet](https://github.com/YuuLuo/spirenet) 及本项目的双人训练。相关组件的 MIT 许可见同目录 `SpireNet-LICENSE.txt`。模型为本地推理压缩过，测试记录中的表现不保证复现于每一局。

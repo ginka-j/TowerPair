@@ -1,4 +1,4 @@
-# 构建 TowerPair 0.5.0
+# 构建 TowerPair 0.5.1
 
 玩家可直接使用 [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3857801451) 或 [Releases](https://github.com/ginka-j/TowerPair/releases/latest) 的完整版。以下步骤供开发者复现构建。
 
@@ -25,11 +25,11 @@ $inputs = @{
 
 可用 `-Dotnet` 指定本机 `dotnet.exe`。构建脚本校验四份文件，根据锁文件还原 `Mono.Cecil 0.11.6`，编译 `tools/CompatRef`。该工具为编译器补充少量旧接口签名，生成 `.cache/compat/sts2.compile-only.dll`。所有编译引用只留在开发目录。玩家包不含游戏程序集、构建工具和测试插件。游戏运行时使用原厂文件，模组通过一个 `TowerPair.dll` 适配不同版本。
 
-完整版输出至 `PlayerMod/bin/Universal`。v0.114.0 使用同一个成品，在该版本的隔离副本中另测。旧项目的 `-Lite` 仅用于维护 v0.114.0 的规则版，不能替代 0.5.0 完整版。
+完整版输出至 `PlayerMod/bin/Universal`。v0.114.0 使用同一个成品，在该版本的隔离副本中另测。旧项目的 `-Lite` 仅用于维护 v0.114.0 的规则版，不能替代 0.5.1 完整版。
 
 ## 打包
 
-用 Python 3.11 或更高版本打包。34 份权重来自 [0.5.0 完整包](https://github.com/ginka-j/TowerPair/releases/download/v0.5.0/TowerPair-0.5.0-Full.zip)。运行游戏无须 Python。
+用 Python 3.11 或更高版本打包。34 份权重来自 [0.5.1 完整包](https://github.com/ginka-j/TowerPair/releases/download/v0.5.1/TowerPair-0.5.1-Full.zip)。运行游戏无须 Python。
 
 ```powershell
 python tools/package_player.py --full --weights '解压后的完整版\TowerPair\Weights'
@@ -64,7 +64,12 @@ python tools/make_repository.py
 | `TQ_LOAD=yes`、`TQ_KEEPDECK=yes` | 在手动商店续局用例中核对房主牌组和金币 |
 | `TQ_AUTO=yes`、`TQ_SWAP=yes`、`TQ_LAYOUT=yes` | 分别用于托管、接手与多怪提示布局 |
 | `TQ_FULLRUN=yes`、`TQ_GOAL=99` | 跑到一局结束，不能由单局推算胜率 |
+| `TQ_LONGFOE=yes` | 在首个敌方回合临时减速约 19 秒。检查日志中出现 slow enemy start 和 slow enemy complete，出牌阶段恢复后仍由 1P 连续托管 |
 | `TQ_VERSION=yes` | 验证游戏原有的版本和模组检查 |
 | `TQ_PEER=first/second/three/four`、`TQ_PEERBATTLE=yes` | 模拟真人座位，检查其他玩家手牌、能量和投票 |
 
-双进程用例的本机测试 ID 为 1 和 2。两端都装测试驱动，按用例选择哪一端装 TowerPair。`TQ_RELAY` 分别设为 `host` 和 `client`，`TQ_RELAYID` 为同一个 16 位十六进制编号，事先在 `.run/checks` 下建立 `transport_<编号>` 空目录。测试传输层只在本机传递游戏消息，握手、版本检查、投票和出牌均走原游戏流程。详见 [TESTING.md](../TESTING.md)。
+联机测试在本机开 2 至 4 个隔离进程。各端都加载测试驱动，按用例选择哪几端装 TowerPair。每个进程的测试档案和日志都放进各自的目录。
+
+- 全部进程使用相同的游戏版本、`TQ_SIZE`（2、3 或 4）与 `TQ_RELAYID`（全新 16 位十六进制编号）。先建立空目录 `.run/checks/transport_<编号>`。
+- 从 1 开始为每个座位分配不同的 `TQ_CLIENTID`，并让游戏参数 `--clientId` 使用相同编号。1P 设 `TQ_RELAY=host`，其余进程用 `TQ_RELAY=client`。
+- 测试传输层只在本机传递游戏消息，握手、版本检查、投票和出牌走原游戏流程。详见 [TESTING.md](../TESTING.md)。

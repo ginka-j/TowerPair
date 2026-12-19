@@ -2,9 +2,11 @@
 
 一个人开《杀戮尖塔 2》，也能凑齐四人局。你打 1P，2P 到 4P 各自出牌。想看看它们能打到几层，点「全自动」。想自己接回来，点「我来操作」。
 
-**0.5.0 · Windows 正式版 v0.111.1、测试版 v0.115.0，保留 v0.114.0 支持。三、四人试用。**
+**0.5.1 · Windows 正式版 v0.111.1、测试版 v0.115.0，保留 v0.114.0 支持。三、四人试用。**
 
 [Steam 创意工坊订阅](https://steamcommunity.com/sharedfiles/filedetails/?id=3857801451)　·　[GitHub 下载完整版](https://github.com/ginka-j/TowerPair/releases/latest)　·　[B 站实录和双人胜率](https://space.bilibili.com/1554542910/lists?sid=9831378)
+
+0.5.1 修正了一个全自动问题。敌方回合很长时，轮到你出牌后也会继续托管。
 
 ## 怎么开局
 

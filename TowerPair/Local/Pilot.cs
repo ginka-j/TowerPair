@@ -106,8 +106,14 @@ internal sealed partial class PairSession
         bool leftOnly=liveMenu?.Kind is DecisionKind.CardSelect or DecisionKind.Bundle or DecisionKind.CardReward;
         if(Fight.IsInProgress && !leftOnly)
         {
-            if(CombatReadiness.Engine(Fight,Manager,out _)!=NotReady.Ready)return false;
-            if(NextCombatSeat()!=LocalSeat){ownerIdle=now;return false;}
+            // The owner can only be idle while able to act. Long enemy turns
+            // and effect resolution must not consume the 16 s handback timer.
+            if(CombatReadiness.Engine(Fight,Manager,out _)!=NotReady.Ready ||
+               NextCombatSeat()!=LocalSeat)
+            {
+                ownerIdle=now;
+                return false;
+            }
         }
         if(now<ownerAfter)return Fight.IsInProgress && !leftOnly;
         if(liveMenu is {} d && displayed && hintRow>=0 && hintRow<d.Actions.Count &&

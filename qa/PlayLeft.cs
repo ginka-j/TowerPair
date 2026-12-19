@@ -133,6 +133,7 @@ public static partial class PlayLeft
             beforeShop=null;
         }
     }
+    static ulong slowEnemyUntil;
     static void Update()
     {
         ulong t=Time.GetTicksMsec();
@@ -148,6 +149,24 @@ public static partial class PlayLeft
         var rm=RunManager.Instance;
         var run=rm.DebugOnlyGetState();
         var combat=CombatManager.Instance;
+        // Regression fixture only. Keep a real enemy phase running for >16 s
+        // without blocking frames, editing decisions or changing player state.
+        if (Arg("LONGFOE")=="yes")
+        {
+            if (slowEnemyUntil==0 && combat.IsInProgress &&
+                combat._turnState?.State?.CurrentSide.ToString()=="Enemy")
+            {
+                slowEnemyUntil=now+19000;
+                Engine.TimeScale=0.01;
+                Log("slow enemy start "+now);
+            }
+            else if (slowEnemyUntil!=0 && now>=slowEnemyUntil)
+            {
+                slowEnemyUntil=ulong.MaxValue;
+                Engine.TimeScale=3.75;
+                Log("slow enemy complete "+now);
+            }
+        }
         var m=NMapScreen.Instance;
         string tag=$"phase {stage} {view?.GetType().Name} f={run?.TotalFloor} room={run?.CurrentRoom?.GetType().Name} loading={rm.NetService?.IsGameLoading} combat={combat.IsInProgress} map={m?.IsTravelEnabled} popup={NModalContainer.Instance?.OpenModal?.GetType().Name} ui={NOverlayStack.Instance?.Peek()?.GetType().Name}";
         if(last!=tag||now>diag) {Log(tag);diag=now+6000;last=tag;}
@@ -226,7 +245,7 @@ public static partial class PlayLeft
                 start.EmitSignal(BaseButton.SignalName.Pressed);
                 next=now+980;stage++;break;
               case (2,NCharacterSelectScreen select):
-                if(UsingRelay && select.Lobby?.Players.Count!=2)return;
+                if(UsingRelay && select.Lobby?.Players.Count!=seatsWanted)return;
                 var p=select._charButtonContainer.GetChildren().OfType<NCharacterSelectButton>().Single(x=>x.Character?.Id.Entry==Arg("LEFT","IRONCLAD"));
                 if(p.IsLocked)throw new Exception("role not unlocked for QA");
                 p.Select();
@@ -245,7 +264,7 @@ public static partial class PlayLeft
                 var lobby=select.Lobby!;
                 if(UsingRelay)
                 {
-                    if(lobby.Players.Count!=2 || select.FindChild("PairJoin",true,false) is Control pane && pane.IsVisibleInTree())
+                    if(lobby.Players.Count!=seatsWanted || select.FindChild("PairJoin",true,false) is Control pane && pane.IsVisibleInTree())
                         throw new Exception("invalid relay lobby");
                     Log("paired lobby, both players present");
                     stage++;lobby.SetReady(true);next=now+700;break;
