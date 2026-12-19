@@ -16,7 +16,7 @@ namespace SpireHost.Engine
 }
 namespace SpireHost.Driver
 {
-    public sealed class RunContext(RunState run,int local=0)
+    public sealed class RunContext(RunState run,int local=0,int partner=1)
     {
         public RunState Run => run;
         public RunManager RunManager => RunManager.Instance;
@@ -59,7 +59,7 @@ namespace SpireHost.Driver
                     ev.GetPlayerVote(p)!=null)s|=SeatStatus.VotedSharedPage;
             if(run.CurrentRoom is TreasureRoom && RunManager.TreasureRoomRelicSynchronizer is {CurrentRelics.Count:>0} loot &&
                     loot.GetPlayerVote(p)?.voteReceived==true)s|=SeatStatus.VotedTreasure;
-            if(seat!=local && PartnerCampDone && run.CurrentRoom is RestSiteRoom)s|=SeatStatus.RestDone;
+            if(seat==partner && PartnerCampDone && run.CurrentRoom is RestSiteRoom)s|=SeatStatus.RestDone;
             return (int)s;
         }
         public void TrackRooms(bool justWon)

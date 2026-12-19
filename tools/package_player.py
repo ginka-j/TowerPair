@@ -8,7 +8,7 @@ def sha(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 
 def package(full,source=None):
-    build=src/('bin/Full/net9.0' if full else 'bin/Release/net9.0')
+    build=src/('bin/Universal' if full else 'bin/Release/net9.0')
     release=root/'发布'
     release.mkdir(exist_ok=True)
     assert release.resolve().is_relative_to(root)
@@ -23,12 +23,13 @@ def package(full,source=None):
     blob=files['TowerPair.dll'].read_bytes()
     for needle in [b'NamedPipeServerStream',b'System.IO.Pipes',b'System.Diagnostics.Process',
                    b'LeftCheck',b'PlayLeft',b'ProcessStartInfo',b'python.exe',b'kernel32.dll',b'WS2_32.dll',b'HttpClient',
+                   b'AssemblyLoadContext',b'LoadFromStream',b'Mono.Cecil',b'TowerPair.Runtime111',b'TowerPair.Runtime115',
                    b'AssemblyBuilder',b'NativeLibrary',b'DynamicMethodDefinition',b'DllImportAttribute',b'LoadFromAssemblyPath',
                    b'System.Reflection.Emit',b'Microsoft.CodeAnalysis',b'TowerPair.Cpu.',b'WebClient',b'ProcessStartInfo',
                    b':\\Users\\',b'ai-video\\',b'/AppData/']:
         if needle in blob or needle.decode('ascii').encode('utf-16-le') in blob:
             raise ValueError(f'Unexpected dependency {needle}')
-    for key in [b'TablePlay',b'TowerPair',b'PairSession',b'FromHome',b'DriveOwner']:
+    for key in [b'TablePlay',b'TowerPair',b'PairSession',b'GameApi',b'FromHome',b'DriveOwner']:
         if key not in blob:raise ValueError(f'Wrong DLL, missing {key}')
     assert (b'PolicyData' in blob and b'LoadWeights' in blob)==full
     if full:

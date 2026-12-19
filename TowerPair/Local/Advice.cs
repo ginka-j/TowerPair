@@ -47,7 +47,9 @@ internal sealed partial class PairSession
         };
         if(target.Length==0 && a.Target.Object is Creature c && c!=seat.Creature)
         {
-            string mark=c==Left.Creature?"你":c==Right.Creature?"队友":c.Name;
+            int ally=Enumerable.Range(0,count).FirstOrDefault(i=>Run.Players[i].Creature==c,-1);
+            string mark=ally==LocalSeat?"你":ally<0?c.Name:count==2?"队友":
+                $"{ally+1}P {PairMenu.Short(Run.Players[ally].Character.Id.Entry)}";
             var live=Fight.DebugOnlyGetState()?.Enemies.Where(e=>e.IsAlive).ToList();
             if(live is {Count:>1} && live.Contains(c))
             {

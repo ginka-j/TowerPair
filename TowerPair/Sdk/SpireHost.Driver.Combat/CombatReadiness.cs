@@ -129,7 +129,7 @@ public static class CombatReadiness
         {
             return false;
         }
-        return cm.CanUnEndTurn(player);
+        return !global::TowerPair.Local.GameApi.Classic && global::TowerPair.Local.GameApi.CanUndo(cm,player);
     }
 
     internal static ActionQueueSet.ActionQueue? FindQueue(ActionQueueSet set, ulong ownerId)

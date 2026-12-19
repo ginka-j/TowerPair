@@ -21,6 +21,7 @@ internal static partial class PairMenu
 {
     internal static Pacing Pace;
     internal static string LastRole="IRONCLAD";
+    private static readonly string[] BotRoles={"IRONCLAD","SILENT","DEFECT"};
     private const string Panel="PairSetup";
     internal static string Short(string id) => id switch {
         "IRONCLAD"=>"战士","SILENT"=>"猎手","DEFECT"=>"机器人",
@@ -48,7 +49,7 @@ internal static partial class PairMenu
         menu.AddChild(box);
         box.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         box.OffsetLeft=-375;box.OffsetRight=375;box.OffsetTop=28;box.OffsetBottom=114;
-        var title=new Label{Text="本地双排",VerticalAlignment=VerticalAlignment.Center};
+        var title=new Label{Text="本地组队",VerticalAlignment=VerticalAlignment.Center};
         title.AddThemeColorOverride("font_color",new Color("#f2dd99"));
         var who=new OptionButton{Name="TeamRole",CustomMinimumSize=new Vector2(190,48)};
         var pace=new OptionButton{Name="TeamPace",CustomMinimumSize=new Vector2(140,48)};
@@ -83,7 +84,7 @@ internal static partial class PairMenu
     {
         var wire=SeatLink.Create();
         var view=menu._stack.GetSubmenuType<NCharacterSelectScreen>();
-        view.InitializeMultiplayerAsHost(wire.Service,2);
+        view.InitializeMultiplayerAsHost(wire.Service,SeatLink.Capacity);
         menu._stack.Push(view);
         AddSeat(view,wire,ai);
     }
@@ -91,15 +92,28 @@ internal static partial class PairMenu
     {
         var lobby=view.Lobby;
         if (lobby==null || !wire.PrivateRoom || !ReferenceEquals(lobby.NetService,wire.Service) ||
-            lobby.Players.Count!=1 || lobby.LocalPlayer.id!=wire.NetId)
+            lobby.Players.Count is <1 or >=SeatLink.Capacity || lobby.LocalPlayer.id!=wire.NetId ||
+            lobby.LocalPlayer.isReady || (lobby.Players.Count>1 && !OurRoom(lobby)))
             throw new InvalidOperationException("没有找到本地玩家");
+        var index=lobby.Players.Count;
+        var id=SeatLink.IdAt(index);
+        BotRoles[index-1]=ai.Id.Entry;
         var seat=lobby.LocalPlayer;
-        var added=lobby.TryAddPlayerInFirstAvailableSlot(seat.unlockState,seat.maxStandardAscension,
-            seat.maxBlitzAscension,true,SeatLink.Companion) ?? throw new InvalidOperationException("双排座位不可用");
+        var added=GameApi.Add(lobby,seat,id) ?? throw new InvalidOperationException("AI 座位不可用");
         lobby.LobbyListener.PlayerConnected(added);
-        lobby.ChangeCharacter(SeatLink.Companion,ai,false);
-        lobby.HandlePlayerReadyMessage(new LobbyPlayerSetReadyMessage { ready=true },SeatLink.Companion);
-        Entry.Log($"Room {ai.Id.Entry} ready={lobby.Players[1].isReady} peers={wire.ConnectedPeerIds.Count()}");
+        SetRole(lobby,index,ai);
+        Entry.Log($"Room S{index+1} {ai.Id.Entry} ready={lobby.Players[index].isReady} peers={wire.ConnectedPeerIds.Count()}");
+    }
+    private static void SetRole(StartRunLobby lobby,int index,CharacterModel ai)
+    {
+        if (!OurRoom(lobby) || lobby.LocalPlayer.isReady || index<1 || index>=lobby.Players.Count) return;
+        var id=SeatLink.IdAt(index);
+        BotRoles[index-1]=ai.Id.Entry;
+        if(index==1)LastRole=ai.Id.Entry;
+        lobby.ChangeCharacter(id,ai,false);
+        for(int i=1;i<lobby.Players.Count;i++)
+            if(!lobby.Players[i].isReady)
+                lobby.HandlePlayerReadyMessage(new LobbyPlayerSetReadyMessage{ready=true},SeatLink.IdAt(i));
     }
 
     [HarmonyPatch(typeof(PlatformUtil),nameof(PlatformUtil.GetPlayerName))]
@@ -107,13 +121,14 @@ internal static partial class PairMenu
     {
         static bool Prefix(ulong __1, ref string __result)
         {
-            if (__1!=SeatLink.Companion) return true;
+            if (!SeatLink.IsBotId(__1)) return true;
             var view=NGame.Instance?.MainMenu?.SubmenuStack?.Peek();
             if(Entry.Connection is not {PrivateRoom:true} &&
                view is not NCharacterSelectScreen {Lobby.NetService:NetHostGameService {NetHost:SeatLink {PrivateRoom:true}}} &&
                view is not NMultiplayerLoadGameScreen {_runLobby.NetService:NetHostGameService {NetHost:SeatLink {PrivateRoom:true}}})
                 return true;
-            __result="AI · "+Short(LastRole); return false;
+            int i=(int)(__1-SeatLink.Companion);
+            __result=$"AI {i+1} · {Short(BotRoles[i])}"; return false;
         }
     }
 
@@ -122,10 +137,12 @@ internal static partial class PairMenu
     {
         static bool Prefix(NMultiplayerSubmenu __instance, SerializableRun __0)
         {
-            if (__0?.Players?.Count!=2 || __0.Players[1].NetId!=SeatLink.Companion) return true;
+            if (!SeatLink.IsParty(__0,PlatformUtil.GetLocalPlayerId(PlatformUtil.PrimaryPlatform))) return true;
             Entry.Guard(() => {
                 var local=SeatLink.Create();
                 if (__0.Players[0].NetId!=local.NetId) throw new InvalidOperationException("存档角色不属于当前本地玩家");
+                for(int i=1;i<__0.Players.Count;i++)BotRoles[i-1]=__0.Players[i].CharacterId?.Entry??"队友";
+                LastRole=BotRoles[0];
                 var picker=__instance._stack.GetSubmenuType<NMultiplayerLoadGameScreen>();
                 picker.InitializeAsHost(local.Service,__0);
                 __instance._stack.Push(picker);
@@ -139,11 +156,14 @@ internal static partial class PairMenu
         static void Postfix(LoadRunLobby __instance)
         {
             if (__instance.NetService is not NetHostGameService { NetHost:SeatLink {PrivateRoom:true} } ||
-                __instance.Run.Players.Count!=2 || __instance.Run.Players[1].NetId!=SeatLink.Companion ||
+                !SeatLink.IsParty(__instance.Run,__instance.NetService.NetId) ||
                 __instance.Players.Count!=1) return;
-            var rejoin=new PlayerReconnectedMessage{ player=new LoadRunLobbyPlayer{
-                id=SeatLink.Companion,isReady=true,isModded=true} };
-            __instance.HandlePlayerReconnectedMessage(rejoin,__instance.NetService.NetId);
+            for(int i=1;i<__instance.Run.Players.Count;i++)
+            {
+                var rejoin=new PlayerReconnectedMessage{ player=new LoadRunLobbyPlayer{
+                    id=SeatLink.IdAt(i),isReady=true,isModded=true} };
+                __instance.HandlePlayerReconnectedMessage(rejoin,__instance.NetService.NetId);
+            }
             Entry.Log("Resume seats="+__instance.Players.Count);
         }
     }

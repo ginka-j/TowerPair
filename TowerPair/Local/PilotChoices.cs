@@ -46,7 +46,13 @@ internal sealed partial class PairSession
         {
             if(map is not {IsOpen:true,IsTravelEnabled:true,IsTraveling:false} ||
                 Manager.MapSelectionSynchronizer.GetVote(Left)!=null || a.Verb!=Verb.Travel)return false;
-            Manager.MapSelectionSynchronizer.OnLocalPlayerVotedFor(a.Source.MapPoint.coord);
+            if(GameApi.Classic)
+            {
+                var vote=new MegaCrit.Sts2.Core.Multiplayer.Game.MapVote {
+                    coord=a.Source.MapPoint.coord,mapGenerationCount=Manager.MapSelectionSynchronizer.MapGenerationCount};
+                Manager.ActionQueueSynchronizer.RequestEnqueue(new MegaCrit.Sts2.Core.GameActions.VoteForMapCoordAction(Left,Run.MapLocation,vote));
+            }
+            else VoteHere(a);
             return true;
         }
         if(map?.IsOpen==true)return false;
@@ -60,8 +66,7 @@ internal sealed partial class PairSession
                     if(!pack._previewConfirmButton.IsEnabled)return false;
                     pack.ConfirmSelection(pack._previewConfirmButton);return true;
                 }
-                if(a.Verb==Verb.Skip && pack._canSkip && pack._skipButton.IsEnabled)
-                {pack.OnSkipButtonReleased(pack._skipButton);return true;}
+                if(a.Verb==Verb.Skip)return !GameApi.Classic && GameApi.SkipBundle(pack);
                 if(i<0 || pack._bundleRow.GetChildren().OfType<NCardBundle>().ElementAtOrDefault(i) is not {} group)return false;
                 pack.OnBundleClicked(group);return true;
             case DecisionKind.Crystal when top is NCrystalSphereScreen sphere:
@@ -111,17 +116,21 @@ internal sealed partial class PairSession
                 if(a.Verb==Verb.Proceed)
                 {store.Inventory.Close();ownerFinished=true;return true;}
                 if(a.Source.Object is not MerchantEntry {IsStocked:true,EnoughGold:true} entry)return false;
-                ownerTask=Manager.MerchantSynchronizer.PurchaseLocalEntry(entry);return true;
+                ownerTask=GameApi.Buy(Run,Left,entry,true);return true;
             case DecisionKind.Treasure when entered is TreasureRoom:
                 if(ActiveChest() is not {_isRelicCollectionOpen:true} open)return false;
                 var board=Manager.TreasureRoomRelicSynchronizer;
                 if(open._relicCollection._relicContainer.GetChildCount()<=i)return false;
-                if(board.CurrentRelics?.Count>i && i>=0 && board.GetPlayerVote(Left)?.voteReceived!=true && ownerVotes!=board._currentRound)
-                {ownerVotes=board._currentRound;board.PickRelicLocally(i);return true;}
+                int round=GameApi.Round(board);
+                if(board.CurrentRelics?.Count>i && i>=0 && board.GetPlayerVote(Left)?.voteReceived!=true && ownerVotes!=round)
+                {ownerVotes=round;board.PickRelicLocally(i);return true;}
                 return false;
         }
         return false;
     }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void VoteHere(LegalAction action)=>Manager.MapSelectionSynchronizer.OnLocalPlayerVotedFor(action.Source.MapPoint.coord);
 
     // Advance only recognized room controls. Never accept a modal or abandon a save.
     private bool Navigate()
@@ -151,7 +160,8 @@ internal sealed partial class PairSession
             NTargetManager.Instance is {IsInSelection:true} targeting)
         {
             var mate=camp.FindChildren("*","Node2D",true,false).OfType<NRestSiteCharacter>()
-                .FirstOrDefault(c=>c.Player==Right && c.IsVisibleInTree() && targeting.AllowedToTargetNode(c));
+                .Where(c=>c.Player!=Left && c.IsVisibleInTree() && targeting.AllowedToTargetNode(c))
+                .OrderBy(c=>(double)c.Player.Creature.CurrentHp/Math.Max(1,c.Player.Creature.MaxHp)).FirstOrDefault();
             if(mate==null)return false;
             targeting.OnNodeHovered(mate);
             if(targeting.HoveredNode!=mate)return false;
@@ -171,7 +181,7 @@ internal sealed partial class PairSession
                 if(!ownerOpened)
                 {ownerOpened=true;if(!store.Inventory.IsOpen)store.OpenInventory();return true;}
                 if(ownerFinished && store.ProceedButton?.IsEnabled==true)
-                {store.OnProceedButtonReleased(store.ProceedButton);return true;}
+                {GameApi.LeaveShop(store);return true;}
                 break;
             case TreasureRoom when !ownerFinished:
                 var chest=ActiveChest();

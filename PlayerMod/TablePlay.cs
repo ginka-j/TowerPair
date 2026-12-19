@@ -21,9 +21,9 @@ namespace TowerPair.Observations;
 // Only looks at the current legal menu, visible stats, hand and monster intents.
 internal sealed class TablePlay
 {
-    private readonly int[] played=new int[2];
-    private readonly int[] turn={-1,-1};
-    private readonly bool[] combat=new bool[2];
+    private readonly int[] played=new int[4];
+    private readonly int[] turn={-1,-1,-1,-1};
+    private readonly bool[] combat=new bool[4];
     private static int V(CardModel c,string key)=>c.DynamicVars.TryGetValue(key,out var v)?v.IntValue:0;
     private static double Health(Player p)=>p.Creature.CurrentHp/(double)Math.Max(1,p.Creature.MaxHp);
     private static bool Starter(CardModel c)=>c.Id.Entry.StartsWith("STRIKE_")||c.Id.Entry.StartsWith("DEFEND_");
@@ -105,7 +105,7 @@ internal sealed class TablePlay
         if(d.Actions.Count==0)return -1;
         var run=d.Episode.Run;
         int seat=d.ActingSeat;
-        var me=run.Players[seat];var friend=run.Players[1-seat];
+        var me=run.Players[seat];var friend=run.Players.Where(p=>p!=me).OrderBy(p=>Health(p)).First();
         double hp=Health(me),weak=Math.Min(hp,Health(friend));
         var attacks=new Dictionary<Creature,int>();
         combat[seat]=d.Kind==DecisionKind.Combat;

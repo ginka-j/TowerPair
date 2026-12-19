@@ -32,18 +32,37 @@ internal sealed partial class PairSession
             if(a.Verb==Verb.SelectCard && card!=null && grid._grid.CurrentlyDisplayedCards.Contains(card))
             {grid.OnCardClicked(card);return true;}
             if(a.Verb!=Verb.ConfirmSelection && !skip)return false;
+            // CancelSelection backs out of an active card preview and expects a
+            // selected card. With zero picks only the optional close button is valid.
+            if(skip)
+            {
+                var close=grid switch
+                {
+                    NDeckUpgradeSelectScreen up when up._selectedCards.Count==0=>up._closeButton,
+                    NDeckCardSelectScreen del when del._selectedCards.Count==0=>del._closeButton,
+                    NDeckTransformSelectScreen trans when trans._selectedCards.Count==0=>trans._closeButton,
+                    NDeckEnchantSelectScreen ench when ench._selectedCards.Count==0=>ench._closeButton,
+                    _=>null
+                };
+                if(grid is NDeckUpgradeSelectScreen or NDeckCardSelectScreen or NDeckTransformSelectScreen or NDeckEnchantSelectScreen)
+                {
+                    if(close is not {IsEnabled:true} || !close.IsVisibleInTree())return false;
+                    close.ForceClick();
+                    return true;
+                }
+            }
             switch(grid)
             {
                 case NCombatPileCardSelectScreen pile: pile.CompleteSelection();return true;
                 case NSimpleCardSelectScreen simple: simple.CompleteSelection();return true;
                 case NDeckUpgradeSelectScreen up:
-                    if(skip)up.CancelSelection(null!);else up.ConfirmSelection(null!);return true;
+                    up.ConfirmSelection(null!);return true;
                 case NDeckCardSelectScreen del:
-                    if(skip)del.CancelSelection(null!);else del.ConfirmSelection(del._previewConfirmButton);return true;
+                    del.ConfirmSelection(del._previewConfirmButton);return true;
                 case NDeckTransformSelectScreen trans:
-                    if(skip)trans.CancelSelection(null!);else trans.CompleteSelection(trans._previewConfirmButton);return true;
+                    trans.CompleteSelection(trans._previewConfirmButton);return true;
                 case NDeckEnchantSelectScreen ench:
-                    if(skip)ench.CancelSelection(null!);else ench.ConfirmSelection(ench._singlePreviewConfirmButton);return true;
+                    ench.ConfirmSelection(ench._singlePreviewConfirmButton);return true;
             }
             return false;
         }

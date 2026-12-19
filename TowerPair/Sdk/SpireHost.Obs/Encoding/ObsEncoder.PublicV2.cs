@@ -69,7 +69,7 @@ public sealed partial class ObsEncoder
             Permafrost pf => _inCombat && !pf._activatedThisCombat,
             VenerableTeaSet vts => vts.GainEnergyInNextCombat,
             FakeVenerableTeaSet fvts => fvts.GainEnergyInNextCombat,
-            ConductorsBaton cb => _inCombat && global::TowerPair.Local.GameApi.BatonArmed(cb),
+            _ when relic.Id.Entry=="CONDUCTORS_BATON" => _inCombat && global::TowerPair.Local.GameApi.BatonArmed(relic),
             LavaLamp ll => Options.Calc4Truth && _inCombat && !ll.TookDamageThisCombat,
             MusicBox mb => Options.Calc4Truth && _inCombat && !mb._wasUsedThisTurn,
             CentennialPuzzle cp => Options.Calc4Truth && _inCombat && !cp.UsedThisCombat,
@@ -91,7 +91,7 @@ public sealed partial class ObsEncoder
     /// </summary>
     private static bool ReturnsToHandNextTurn(CardModel card)
     {
-        if (card is not (Bolas or Bounce or ThrummingHatchet))
+        if (card is not (Bolas or ThrummingHatchet) && card.Id.Entry!="BOUNCE")
         {
             return false;
         }
@@ -770,11 +770,11 @@ public sealed partial class ObsEncoder
                     endTurnAoe += Math.Max(0, sf.DynamicVars.Damage.IntValue);
                 }
             }
-            else if (rel is ObsidianVice ov)
+            else if (rel.Id.Entry=="OBSIDIAN_VICE")
             {
                 if (playerSide && handCount > 0)
                 {
-                    int dmg = Math.Max(0, ov.DynamicVars.Damage.IntValue) * handCount;
+                    int dmg = Math.Max(0, rel.DynamicVars.Damage.IntValue) * handCount;
                     if (dmg > 0)
                     {
                         if (nHittable == 1)
@@ -834,11 +834,11 @@ public sealed partial class ObsEncoder
                     nextTurnAoe += rb.Amount;
                 }
             }
-            else if (pw is GodByrdPower gb)
+            else if (pw.Id.Entry=="GOD_BYRD_POWER")
             {
-                if (gb.Amount > 0)
+                if (pw.Amount > 0)
                 {
-                    nextTurnAoe += gb.Amount;
+                    nextTurnAoe += pw.Amount;
                 }
             }
         }
@@ -867,9 +867,9 @@ public sealed partial class ObsEncoder
                 IReadOnlyList<PowerModel> epowers = enemy.Powers;
                 for (int pi = 0; pi < epowers.Count; pi++)
                 {
-                    if (epowers[pi] is ImpaledPower imp && ReferenceEquals(imp.Applier, player.Creature))
+                    if (!global::TowerPair.Local.GameApi.Classic && ReferenceEquals(epowers[pi].Applier,player.Creature))
                     {
-                        stuckArrows += imp.Arrows.Count;
+                        stuckArrows += ImpaledArrows(epowers[pi]);
                     }
                 }
             }
@@ -1077,12 +1077,12 @@ public sealed partial class ObsEncoder
         }
 
         // 2. Active Shop parent (MerchantRoom shelf + prices while in CardSelect / Confirm card removal)
-        if (_run.CurrentRoom is MerchantRoom && _ctx.RunManager?.MerchantSynchronizer is { } ms)
+        if (_run.CurrentRoom is MerchantRoom)
         {
-            MerchantInventory? inv = ms.GetInventoryFor(player);
+            MerchantInventory? inv = global::TowerPair.Local.GameApi.Inventory(_run,player);
             if (inv != null)
             {
-                List<MerchantEntry> entries = inv.AllEntries;
+                List<MerchantEntry> entries = global::TowerPair.Local.GameApi.Entries(inv);
                 int parentKind = (int)DecisionKind.Shop;
                 for (int i = 0; i < entries.Count; i++)
                 {
@@ -1160,4 +1160,6 @@ public sealed partial class ObsEncoder
             }
         }
     }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int ImpaledArrows(PowerModel power) => power is ImpaledPower imp ? imp.Arrows.Count : 0;
 }

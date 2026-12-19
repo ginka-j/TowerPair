@@ -496,6 +496,16 @@ public sealed partial class ObsEncoder
             row[SeatC.ReadyToEndTurn] = cm.IsPlayerReadyToEndTurn(p) ? 1 : 0;
             row[SeatC.TurnNumber] = pcs.TurnNumber;
             int slots = 0, available = 0;
+            if (!global::TowerPair.Local.GameApi.Classic) CountArrows(pcs, ref slots, ref available);
+            row[SeatC.ArrowSlots] = slots;
+            row[SeatC.ArrowsAvailable] = available;
+            row[SeatC.MelodyBits] = MelodyBits(p);
+            HistoryCounters(s, row);
+        }
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void CountArrows(PlayerCombatState pcs, ref int slots, ref int available)
+    {
             foreach (var a in pcs._arrows)
             {
                 slots++;
@@ -504,10 +514,5 @@ public sealed partial class ObsEncoder
                     available++;
                 }
             }
-            row[SeatC.ArrowSlots] = slots;
-            row[SeatC.ArrowsAvailable] = available;
-            row[SeatC.MelodyBits] = MelodyBits(p);
-            HistoryCounters(s, row);
-        }
     }
 }

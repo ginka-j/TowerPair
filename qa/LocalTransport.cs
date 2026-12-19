@@ -78,7 +78,11 @@ public static partial class PlayLeft
         public override void SetHostIsClosed(bool closed){}
         public override string? GetRawLobbyIdentifier()=>null;
         public override void StopHost(NetError error,bool now=false)=>active=false;
+#if PUBLIC_111
+        public override void DisconnectClient(ulong id,NetError error,bool now=false)
+#else
         public override void DisconnectClient(ulong id,NetError error,bool now=false,string? debugReason=null)
+#endif
         {linked=false;ended=true;Log($"peer disconnected {error}");}
         public override void SendMessageToClient(ulong id,byte[] data,int length,NetTransferMode mode,int channel=0)
         {if(id!=2)throw new Exception("Unexpected client");Emit(data,length,mode,channel);}
@@ -145,8 +149,13 @@ public static partial class PlayLeft
     static async Task JoinLocal(NMultiplayerSubmenu menu,PeerVersionInfo local)
     {
         var client=new NetClientGameService(local);
+#if !PUBLIC_111
         var flow=new JoinFlow(client,new AttachLocal());
         var joined=await flow.Begin(tree!);
+#else
+        var flow=new JoinFlow(client);
+        var joined=await flow.Begin(new AttachLocal(),tree!);
+#endif
         if(joined.joinResponse is not {} response)throw new Exception("expected standard lobby");
         var screen=menu._stack.GetSubmenuType<NCharacterSelectScreen>();
         screen.InitializeMultiplayerAsClient(flow.NetService,response);

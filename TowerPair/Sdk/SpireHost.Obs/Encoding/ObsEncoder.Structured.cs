@@ -53,7 +53,7 @@ public sealed partial class ObsEncoder
                 }
             }
         }
-        else if (ev is WuppyInTrouble)
+        else if (ev?.Id.Entry == "WUPPY_IN_TROUBLE")
         {
             if (b.TextKey is "WUPPY_IN_TROUBLE.pages.INITIAL.options.HELP_IMMEDIATELY"
                 or "WUPPY_IN_TROUBLE.pages.INITIAL.options.BE_CAUTIOUS")
@@ -83,11 +83,11 @@ public sealed partial class ObsEncoder
                 }
             }
         }
-        else if (ev is ThermaeNonupeipe tn)
+        else if (ev?.Id.Entry == "THERMAE_NONUPEIPE")
         {
             if (b.TextKey == "THERMAE_NONUPEIPE.pages.INITIAL.options.DRINK_WATERS")
             {
-                RelicModel? drink = tn._drinkRelic;
+                RelicModel? drink = DrinkRelic(ev);
                 if (drink == null)
                 {
                     for (int m = 0; m < b.Models.Count; m++)
@@ -145,4 +145,6 @@ public sealed partial class ObsEncoder
             }
         }
     }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static RelicModel? DrinkRelic(EventModel ev) => (ev as ThermaeNonupeipe)?._drinkRelic;
 }

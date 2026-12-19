@@ -20,7 +20,14 @@ public static partial class PlayLeft
             if(!line.IsVisibleInTree() || !line.Text.Contains("→"))continue;
             var rect=line.GetGlobalRect();
             var count=line.GetLineCount();
-            if(line.ClipText || !line.Text.Contains("\n→ ") || count<2 || line.GetVisibleLineCount()<count ||
+            bool grouped=name=="Partner" && seatsWanted>2;
+            if(grouped)
+            {
+                var rows=line.Text.Split('\n');
+                if(rows.Length!=seatsWanted-1)throw new Exception("missing companion rows");
+                for(int i=0;i<rows.Length;i++)if(!rows[i].StartsWith($"{i+2}P "))throw new Exception("wrong teammate order");
+            }
+            if(line.ClipText || (!grouped && !line.Text.Contains("\n→ ")) || count<2 || line.GetVisibleLineCount()<count ||
                line.GetCombinedMinimumSize().Y>line.Size.Y+1 || !box.GetGlobalRect().Encloses(rect))
                 throw new Exception($"target clipped on {name}: {line.Text} visible={line.GetVisibleLineCount()}/{count} rect={rect}");
             if(line.Text.Contains("血 · "))

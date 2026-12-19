@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Multiplayer.Game;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Modding;
@@ -23,6 +24,9 @@ public static class Entry
     private static SceneTree? loop;
     private static ulong nextTick, nextError;
     internal static PairSession? Current;
+    internal static PairSession? BotFor(Player? player) =>
+        player!=null && Current is {HasBot:true,Bound:true} head
+        ? head.Team.FirstOrDefault(session=>ReferenceEquals(player,session.Right)) : null;
     internal static SeatLink? Connection => (RunManager.Instance?.NetService as NetHostGameService)?.NetHost as SeatLink;
     internal static bool Here(out SeatLink channel, out RunState state)
     {
@@ -35,18 +39,19 @@ public static class Entry
     internal static bool HumanPair(RunState? run)
     {
         var service=RunManager.Instance?.NetService;
-        if(run?.Players.Count!=2 || service==null || !service.IsConnected ||
+        if(run?.Players.Count is not (>=2 and <=SeatLink.Capacity) || service==null || !service.IsConnected ||
             service.Type is not (NetGameType.Host or NetGameType.Client) || Connection!=null ||
             !ReferenceEquals(run,RunManager.Instance?.DebugOnlyGetState()))return false;
-        var one=run.Players[0];var two=run.Players[1];
-        return one.NetId!=two.NetId && one.NetId!=SeatLink.Companion && two.NetId!=SeatLink.Companion &&
-            (one.NetId==service.NetId || two.NetId==service.NetId);
+        return run.Players.Any(p=>p.NetId==service.NetId) &&
+            !run.Players.Any(p=>SeatLink.IsBotId(p.NetId)) &&
+            run.Players.Select(p=>p.NetId).Distinct().Count()==run.Players.Count;
     }
     public static void Start()
     {
         var game = MegaCrit.Sts2.Core.Debug.ReleaseInfoManager.Instance.ReleaseInfo;
         if (game is not { Version: "v0.114.0", MainAssemblyHash: -1918903744 }
 #if BUNDLED_MODEL
+            and not { Version: "v0.111.1", MainAssemblyHash: 28247836 }
             and not { Version: "v0.115.0", MainAssemblyHash: 241414375 }
 #endif
             )
@@ -131,7 +136,8 @@ public static class Entry
                 Current=new PairSession(run,local?ch:null);
             }
             if(local)ch.Flush();
-            if (!rm.NetService.IsGameLoading) Current.Frame(now);
+            if (!rm.NetService.IsGameLoading)
+                foreach(var session in Current.Team) Guard(()=>session.Frame(now));
         });
     }
 
@@ -141,7 +147,8 @@ public static class Entry
         static void Postfix(RunManager __instance)
         {
             if (__instance.NetService is NetHostGameService {NetHost:SeatLink})
-                _=__instance.InputSynchronizer.GetScreenType(SeatLink.Companion);
+                foreach(var player in __instance.DebugOnlyGetState()!.Players.Skip(1))
+                    if (SeatLink.IsBotId(player.NetId)) _=__instance.InputSynchronizer.GetScreenType(player.NetId);
         }
     }
 
@@ -154,8 +161,12 @@ public static class Entry
                 __instance!=RunManager.Instance.CombatStateSynchronizer) return;
             ch.Later(() => {
                 if (!ch.Owns(run)) return;
-                ch.Receive(run,new SyncPlayerDataMessage{ player=run.Players[1].ToSerializable() });
-                Log("S2 data sync");
+                for (int i=1;i<run.Players.Count && ch.Owns(run);i++)
+                {
+                    var player=run.Players[i];
+                    ch.Receive(run,player.NetId,new SyncPlayerDataMessage{player=player.ToSerializable()});
+                    Log($"S{i+1} data sync");
+                }
             });
         }
     }
@@ -167,10 +178,15 @@ public static class Entry
         {
             if (__0 is not (ReadyToBeginEnemyTurnAction or VoteToMoveToNextActAction) ||
                 !Here(out var ch,out var run) || __0.OwnerId!=ch.NetId) return;
-            if(__0 is VoteToMoveToNextActAction){Current?.FollowAct();return;}
+            if(__0 is VoteToMoveToNextActAction)
+            {
+                if(Current is {HasBot:true,Bound:true} head)
+                    foreach(var session in head.Team)session.FollowAct();
+                return;
+            }
             ch.Later(() => {
-                if (ch.Owns(run) && CombatManager.Instance.IsInProgress)
-                    ch.Play(run,new ReadyToBeginEnemyTurnAction(run.Players[1]));
+                for (int i=1;i<run.Players.Count && ch.Owns(run) && CombatManager.Instance.IsInProgress;i++)
+                    ch.Play(run,new ReadyToBeginEnemyTurnAction(run.Players[i]));
             });
         }
     }

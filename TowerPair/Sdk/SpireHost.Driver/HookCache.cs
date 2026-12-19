@@ -85,7 +85,7 @@ internal sealed partial class HookCache
         }
         _state = state;
         // Hook.IterateCombatHookListeners (Hooks/Hook.cs:178 + its iterator): nothing when the combat is ending
-        _skipCombatEffects = CombatManager.Instance.ShouldSkipCombatEffect;
+        _skipCombatEffects = global::TowerPair.Local.GameApi.SkipEffects;
         foreach (AbstractModel m in state.IterateHookListeners())
         {
             Listeners++;

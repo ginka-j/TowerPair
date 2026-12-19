@@ -61,7 +61,7 @@ internal sealed partial class PairSession
         // Keep controls stationary during combat; let exceptional long titles grow.
         var min=new Vector2(277,Fight.IsInProgress?56:30);
         if(line.CustomMinimumSize!=min)line.CustomMinimumSize=min;
-        int split=value.IndexOf(" → ",StringComparison.Ordinal);
+        int split=value.Contains('\n')?-1:value.IndexOf(" → ",StringComparison.Ordinal);
         string shown=split>0 ? value[..split]+"\n"+value[(split+1)..] : value;
         if(line.Text==shown)return;
         line.Text=shown;line.TooltipText=value;
@@ -124,12 +124,12 @@ internal sealed partial class PairSession
     {
         if(pilot || !HasBot)return;
         PairMenu.Pace=(Pacing)(((int)PairMenu.Pace+1)%3);
-        Invalidate();Entry.Log("HUD pace "+PairMenu.Pace);
+        InvalidateParty();Entry.Log("HUD pace "+PairMenu.Pace);
     }
     private void Pause()
     {
         if(!HasBot && !pilot)return;
-        paused=!paused;Invalidate();Entry.Log("HUD pause="+paused);
+        paused=!paused;InvalidateParty();Entry.Log("HUD pause="+paused);
     }
     private void Hints()
     {
@@ -144,7 +144,7 @@ internal sealed partial class PairSession
         if((down&2)!=0)Cycle();
         if((down&4)!=0)Pause();
         if(screen!=pane.GetViewportRect().Size)Place();
-        string engine=paused?"已暂停":pilot?(HasBot?"双人自动":"代我操作"):actor.Status;
+        string engine=paused?"已暂停":pilot?(HasBot?$"{count} 人自动":"代我操作"):actor.Status;
         pilotButton.Text=pilot?"我来操作":"全自动";
         if(pilotStyle!=pilot)
         {
@@ -152,23 +152,26 @@ internal sealed partial class PairSession
             pilotButton.AddThemeColorOverride("font_color",new Color(pilot?"#ffda82":"#a4f2dd"));
             pilotButton.AddThemeStyleboxOverride("normal",pilot?Background("#493522","#c18b46",6,4):Background("#174239","#427d72",6,4));
         }
-        label.Text=(HasBot?PairMenu.Short(Right.Character.Id.Entry):"真人队友")+"  ·  "+engine;
+        string title=HasBot?(count==2?PairMenu.Short(Right.Character.Id.Entry):$"{count} 人试用"):$"{count} 人联机";
+        label.Text=title+"  ·  "+engine;
         fold.Text=collapsed?"展开":"收起";
         PointerTick();
         if(collapsed)return;
         tipLabel.Text=pilot?"代打":"建议";
         tipLabel.TooltipText=pilot?"AI 正在操作你的角色":"只给建议，你自己操作";
         ShowLine(tipText,Plain(noticeUntil>Time.GetTicksMsec()?notice:quiet?"建议已关":suggestion));
-        ShowLine(botText,!HasBot?PairMenu.Short(Right.Character.Id.Entry)+" · 对方自己操作":Plain(paused?"等待继续":nextPlay!=""?nextPlay:status));
+        string ActionText(PairSession s)=>Plain(paused?"等待继续":s.nextPlay!=""?s.nextPlay:s.status);
+        ShowLine(botText,!HasBot?"只操作你自己的角色":count==2?ActionText(this):
+            string.Join("\n",Team.Select(s=>$"{s.PartnerSeat+1}P {PairMenu.Short(s.Right.Character.Id.Entry)} · {ActionText(s)}")));
         if(pane.Size!=pane.GetCombinedMinimumSize())pane.ResetSize();
         mode.Visible=HasBot;
         mode.Disabled=pilot || !HasBot;
         hold.Visible=HasBot || pilot;
-        mode.TooltipText=pilot?"正在托管，两边轮流出手。点「我来操作」恢复原来的节奏。":PairMenu.Pace switch{
+        mode.TooltipText=pilot?"正在托管，按座位轮流出手。点「我来操作」恢复原来的节奏。":PairMenu.Pace switch{
             Pacing.Wait=>"等你按结束回合，队友再出牌",Pacing.Quick=>"队友有牌就打，不等你先出",_=>"你能先挂易伤时，队友会等你"
         };
         mode.Text=pilot?"自动协调":PairMenu.Pace switch{Pacing.Quick=>"同时出牌  F9",Pacing.Wait=>"等我打完  F9",_=>"看牌配合  F9"};
-        hold.TooltipText=!HasBot?"只暂停你的托管":pilot?"暂停两边，已提交的动作会结算":"暂停队友，已提交的动作会结算";
+        hold.TooltipText=!HasBot?"只暂停你的托管":pilot?"暂停全队，已提交的动作会结算":"暂停队友，已提交的动作会结算";
         hold.Text=paused?"继续  F10":"暂停  F10";
         hints.Text=quiet?"开建议":"关建议";
     }

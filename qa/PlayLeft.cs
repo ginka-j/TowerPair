@@ -53,6 +53,53 @@ public static partial class PlayLeft
         }
     }
     static int stage;
+    static int seatsWanted=>int.Parse(Arg("SIZE","2"));
+    static int editStep;
+    static bool configured;
+    static bool EditParty(NCharacterSelectScreen view)
+    {
+        var lobby=view.Lobby!;
+        if(Arg("BUILD")=="old" || (seatsWanted==2 && Arg("RESIZE")!="yes" && Arg("EDIT")!="yes"))return true;
+        if(view.FindChild("PairJoin",true,false) is not Control panel || !panel.IsVisibleInTree())return false;
+        if(!view.GetViewportRect().Encloses(panel.GetGlobalRect()))throw new Exception("party panel clipped");
+        var targets=Arg("RESIZE")=="yes"?new[]{4,2,3,4,seatsWanted}:new[]{seatsWanted};
+        if(editStep<targets.Length)
+        {
+            int target=targets[editStep++];
+            if(editStep==1)
+            {
+                var field=(LineEdit)view.FindChild("PairSeed",true,false);
+                field.Text="CHECKTEAM";field.EmitSignal(LineEdit.SignalName.TextChanged,field.Text);
+            }
+            if(lobby.Players.Count!=target)
+            {
+                var button=(Button)view.FindChild("Party"+target,true,false);
+                if(!button.IsVisibleInTree() || button.Disabled)throw new Exception("missing size button "+target);
+                button.EmitSignal(BaseButton.SignalName.Pressed);
+                if(lobby.Players.Count!=target)throw new Exception("size did not change");
+                return false;
+            }
+        }
+        if(editStep<targets.Length)return false;
+        if(!configured)
+        {
+            if(lobby.Seed!=SeedHelper.CanonicalizeSeed("CHECKTEAM"))throw new Exception("resize lost seed");
+            if(Arg("A10")=="yes" && lobby.Ascension!=10)throw new Exception("resize lost ascension");
+            Log("party panel "+panel.GetGlobalRect()+" A"+lobby.Ascension);
+            for(int seat=1;seat<seatsWanted;seat++)
+            {
+                var pick=(OptionButton)view.FindChild(seat==1?"AddRole":"AddRole"+(seat+1),true,false);
+                var role=Arg(seat==1?"PARTNER":"P"+(seat+1),seat==2?"猎手":"机器人");
+                int index=Enumerable.Range(0,pick.ItemCount).Single(i=>pick.GetItemText(i)==role);
+                pick.Select(index);pick.EmitSignal(OptionButton.SignalName.ItemSelected,index);
+                if(!lobby.Players[seat].isReady)throw new Exception("changed role not ready");
+                Log($"position {seat+1} {role} -> {lobby.Players[seat].character.Id.Entry}");
+            }
+            configured=true;
+            return false;
+        }
+        return true;
+    }
     static ulong next,diag;
     static string last="";
     static object? voted,screenRef,opened;
@@ -65,6 +112,27 @@ public static partial class PlayLeft
     static bool autoClicked;
     static ulong runButtons, gameOverAt;
     static string prevText="";
+    static (int gold, MegaCrit.Sts2.Core.Models.CardModel[] deck)? beforeShop;
+    private static void CheckShopOwner(RunState run)
+    {
+        if(Arg("KEEPDECK")!="yes")return;
+        if(Arg("AUTO")=="yes" || UsingRelay || peerTest)throw new Exception("KEEPDECK needs a manual local seat");
+        var player=run.Players[0];
+        if(run.CurrentRoom is MerchantRoom)
+        {
+            beforeShop??=(player.Gold,player.Deck.Cards.ToArray());
+            if(NOverlayStack.Instance?.Peek() is NDeckCardSelectScreen)
+                throw new Exception("companion opened a removal on the human seat");
+        }
+        if(beforeShop is not {} baseline)return;
+        if(player.Gold!=baseline.gold || !player.Deck.Cards.SequenceEqual(baseline.deck))
+            throw new Exception("manual seat spent gold or lost a card during an AI purchase");
+        if(run.CurrentRoom is not MerchantRoom)
+        {
+            Log($"merchant boundary verified gold={baseline.gold} cards={baseline.deck.Length}");
+            beforeShop=null;
+        }
+    }
     static void Update()
     {
         ulong t=Time.GetTicksMsec();
@@ -166,7 +234,11 @@ public static partial class PlayLeft
                 if(Arg("A10")=="yes")
                 {
                     select._ascensionPanel.SetAscensionLevel(10);
+#if !PUBLIC_111
                     select.Lobby!.SetAscensionInternal(10,true);
+#else
+                    select.Lobby!.SyncAscensionChange(10);
+#endif
                 }
                 stage++;next=now+820;break;
               case (3,NCharacterSelectScreen select):
@@ -213,7 +285,10 @@ public static partial class PlayLeft
                     Log("select direct "+lobby.LocalPlayer.character.Id.Entry+" button="+button.GetGlobalRect());
                     button.EmitSignal(BaseButton.SignalName.Pressed);next=now+1450;break;
                 }
-                if(lobby.Players.Count!=2||lobby.Players[0].id!=lobby.NetService.NetId || lobby.Players[1].id==lobby.NetService.NetId || !lobby.Players[1].isReady)throw new Exception("invalid local seats");
+                if(!EditParty(select)){next=now+490;break;}
+                if(lobby.Players.Count!=seatsWanted || lobby.Players[0].id!=lobby.NetService.NetId ||
+                    lobby.Players.Select(p=>p.id).Distinct().Count()!=seatsWanted ||
+                    !lobby.Players.Skip(1).All(p=>p.isReady))throw new Exception("invalid local seats");
                 Log("confirm "+string.Join(" + ",lobby.Players.Select(p=>p.character.Id.Entry)));
                 if(Arg("UISEED")=="yes")
                 {
@@ -226,12 +301,19 @@ public static partial class PlayLeft
                     if(lobby.Seed!=SeedHelper.CanonicalizeSeed(Arg("SEED")) || game.DebugSeedOverride!=null)throw new Exception("bad local seed");
                     Log("Seed entry "+lobby.Seed+" "+seed.GetGlobalRect());
                 }
+                if(Arg("STARTONLY")=="yes")
+                {
+                    Log($"PASS selection seats={lobby.Players.Count}");
+                    next=ulong.MaxValue;tree!.Quit();return;
+                }
                 lobby.SetReady(true);stage++;next=now+1100;break;
-              case (_,NMultiplayerLoadGameScreen load) when load._runLobby?.Players.Count==2:
+              case (_,NMultiplayerLoadGameScreen load) when load._runLobby?.Players.Count==seatsWanted:
                 stage=4;Engine.TimeScale=3.75;load._runLobby.SetReady(true);next=now+1200;break;
             }
             return;
         }
+        if(!UsingRelay && (!peerTest || Arg("PEER")=="empty") && run.Players.Count!=seatsWanted)
+            throw new Exception("run lost seats: "+run.Players.Count);
         if (Arg("FULLRUN")=="yes" && rm.IsGameOver)
         {
             if (gameOverAt==0)gameOverAt=now;
@@ -242,6 +324,7 @@ public static partial class PlayLeft
         if(peerTest && CheckPeer(now,run))return;
         if(rm.NetService?.IsGameLoading!=false||run.CurrentRoom==null)return;
         if(Arg("UISEED")=="yes" && run.Rng.StringSeed!=SeedHelper.CanonicalizeSeed(Arg("SEED")))throw new Exception("run seed mismatch");
+        CheckShopOwner(run);
         int goal=int.Parse(Arg("GOAL","1"));
         if((Arg("ACT")=="yes" && run.CurrentActIndex>0) || (Arg("ACT")!="yes" && run.TotalFloor>=goal && (goal!=1||combat.IsInProgress)))
         {
@@ -297,6 +380,14 @@ public static partial class PlayLeft
         if(!ReferenceEquals(visible,screenRef))
         {screenRef=visible;decideBy=now+790;}
         if(Samples(now,run,visible))return;
+        if(visible is NChooseACardSelectionScreen chooseCard && chooseCard._completionSource?.Task.IsCompleted==false)
+        {
+            if(now<decideBy)return;
+            var holder=chooseCard._cardRow.FindChildren("*","Control",true,false)
+                .OfType<MegaCrit.Sts2.Core.Nodes.Cards.Holders.NCardHolder>().FirstOrDefault(h=>h.CardNode?.Model!=null);
+            if(holder!=null){chooseCard.SelectHolder(holder);Log("manual test chose an offered card");next=now+600;}
+            return;
+        }
         if(visible is NCardGridSelectionScreen || visible is NCardRewardSelectionScreen)
         {
             if(now<decideBy)return;
@@ -370,7 +461,11 @@ public static partial class PlayLeft
         if(run.CurrentRoom is MerchantRoom && NMerchantRoom.Instance is {} store && m?.IsTravelEnabled!=true)
         {
             if(!ReferenceEquals(opened,run.CurrentRoom)){opened=run.CurrentRoom;next=now+2350;return;}
+#if !PUBLIC_111
             if(store.ProceedButton?.IsEnabled==true){store.OnProceedButtonReleased(store.ProceedButton);next=now+1070;}
+#else
+            if(store.ProceedButton?.IsEnabled==true){store.ProceedButton.ForceClick();next=now+1070;}
+#endif
             return;
         }
         if(run.CurrentRoom is TreasureRoom && m?.IsTravelEnabled!=true)
@@ -441,7 +536,13 @@ public static partial class PlayLeft
                 Log("room fixture "+type);
                 dest.PointType=type;
             }
+#if !PUBLIC_111
             rm.MapSelectionSynchronizer.OnLocalPlayerVotedFor(dest.coord);
+#else
+            var choice=new MegaCrit.Sts2.Core.Multiplayer.Game.MapVote{
+                coord=dest.coord,mapGenerationCount=rm.MapSelectionSynchronizer.MapGenerationCount};
+            rm.ActionQueueSynchronizer.RequestEnqueue(new VoteForMapCoordAction(left,run.MapLocation,choice));
+#endif
             next=now+1400;
         }
     }

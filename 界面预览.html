@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>单屏双排 · 提示栏预览</title>
+<title>AI 双排 · 提示栏预览</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0a141b;color:#f1f2e8;font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif;font-size:16px}main{max-width:1030px;margin:0 auto;padding:6vh 32px 28px}.head,.tabs,.top,.buttons,.line,.cap,.notes{display:flex;align-items:center;gap:12px}h1{font-size:32px;letter-spacing:2px;line-height:1.35;margin:0}p{margin:8px 0;color:#a3b8bf;line-height:1.75}small{color:#92aeb5;letter-spacing:.8px}.head{justify-content:space-between}.logo{display:flex;gap:6px;align-items:center;font-size:13px;color:#d0e3dd;letter-spacing:2px}.logo b{font-size:0;display:block;width:15px;height:24px;border:2px solid #8dd5c4;border-radius:4px;transform:rotate(-11deg)}.logo b+b{transform:rotate(10deg);border-color:#f0c982;margin-left:-10px;margin-right:6px}
 button{font:inherit;color:#dce7e3;background:#223641;border:1px solid #405763;border-radius:6px;padding:4px 8px;min-height:32px;cursor:pointer}button:hover,button:focus-visible{background:#365561;border-color:#72c7b5}button:focus-visible{outline:2px solid #e9cb91;outline-offset:3px}.tabs{gap:8px;flex-wrap:wrap;margin:26px 0 14px}.tabs button{color:#a1b9c0;font-size:15px;padding:6px 18px;border-radius:20px;border-color:transparent;background:#15252d}.tabs [aria-pressed=true]{color:#10201c;background:#90dfc9;font-weight:600}
@@ -12,9 +12,11 @@ button{font:inherit;color:#dce7e3;background:#223641;border:1px solid #405763;bo
 .target.elsewhere{background:#152b38;border-color:#61798c;color:#c8d6de}
 .target.elsewhere:before{display:none}.stage.two .target{left:34%}.stage.two .target.elsewhere{left:13%}
 @media(max-width:800px){.stage{min-height:566px}.stage.two .target{left:73%;max-width:46%;font-size:15px;white-space:nowrap;padding:11px 10px}.stage.two .target.elsewhere{left:26%}}
+#sizes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}#sizes button{padding:6px 14px}#sizes [aria-pressed=true]{color:#0b292b;background:#8adccc;border-color:#8adccc}#sizes small{color:#edcf91}.line output{white-space:pre-line}#stage.group{min-height:475px}@media(max-width:800px){#stage.group{min-height:632px}}
 </style><main>
-<div class="head"><h1>单屏双排</h1><div class="logo"><b></b><b></b>TOWERPAIR</div></div>
+<div class="head"><h1>AI 双排</h1><div class="logo"><b></b><b></b>TOWERPAIR</div></div>
 <p>提示栏交互预览　<small>示例取自本地测试，背景与牌位为示意。</small></p>
+<div id="sizes" role="group" aria-label="队伍人数"><span>本地组队</span><button id="two">2 人</button><button id="three">3 人</button><button id="four">4 人</button><small id="trial">3 人和 4 人为试用</small></div>
 <nav class="tabs" id="tabs" aria-label="切换场景"></nav>
 <section class="stage" id="stage"><div class="cap"><small id="role"></small><span id="where"></span><p id="text"></p></div>
 <div class="target elsewhere" id="foe2" hidden></div><div class="target" id="foe"></div><div class="hand" id="hand"></div>
@@ -23,7 +25,7 @@ button{font:inherit;color:#dce7e3;background:#223641;border:1px solid #405763;bo
 <div class="buttons"><button id="pace"></button><button id="pause"></button><button id="toggle"></button></div></div></aside>
 </section>
 <p id="modeInfo" role="status"></p><div class="notes"><p>拖动<b>金色标题</b>换位置　<kbd>F8</kbd> 收起　<kbd>F9</kbd> 切节奏　<kbd>F10</kbd> 暂停或继续</p><button id="reset">恢复初始位置</button></div>
-<div class="how">在首页「多人模式」右边点 <strong>AI 双排</strong>，选角时点 <strong>换队友</strong>。有上一局就点「继续 AI 双排」。<p>进局后，队友会自己打。点「全自动」把你的角色也交给 AI，点「我来操作」就能接回来。关建议、收起面板都不会切换操作权。</p></div>
+<div class="how">在首页「多人模式」右边点 <strong>AI 双排</strong>，在<strong>本地组队</strong>里先选总人数，再按 2P、3P、4P 各选角色。已有本地局点「继续 AI 组队」。<p>进局后，队友会自己打。点「全自动」把你的角色也交给 AI，点「我来操作」就能接回来。关建议、收起面板都不会切换操作权。</p></div>
 </main><script>
 const $=id=>document.getElementById(id);
 const states=[
@@ -35,17 +37,31 @@ const states=[
 ["商店","战士","猎手","两个人各花各的钱","上面是给你的建议，下面是队友的操作。","买非凡技艺","买赌博筹码","",[],0],
 ["宝箱","战士","猎手","先挑你要的遗物","有其他可选遗物时，队友会避开你选的那件。","佛珠手链","等你先挑遗物","",[],0],
 ["选路","战士","猎手","右边能打一场小怪","你选哪条，队友就跟哪条。","右路 · 小怪","等你选路","",[],0]];
+const otherSeats=[
+["中和 → 右边 · 37血 · 花园幽灵鳗","防御"],
+["防御","打击 → 小啃兽"],
+["等你先出","防御"],
+["选了后空翻","选了寒流"],
+["锻造","休息"],
+["买灵动步法","删牌"],
+["等你先挑遗物","等你先挑遗物"],
+["等你选路","等你选路"]];
+let size=2;
+["two","three","four"].forEach((id,i)=>{$(id).onclick=()=>{size=i+2;show()}});
 let auto=false,index=0,quiet=false,hold=false,folded=false,pace=0,start=null;
 const panel=$("panel"),stage=$("stage"),grip=$("grip");
 states.forEach((s,n)=>{const b=document.createElement("button");b.textContent=s[0];b.onclick=()=>{index=n;show()};$("tabs").append(b)});
-function show(){const [name,left,right,title,desc,hint,ai,foe,cards,pick]=states[index];[...$("tabs").children].forEach((b,n)=>b.setAttribute("aria-pressed",String(n===index)));$("role").textContent="你 · "+left+"　/　队友 · "+right;$("where").textContent=title;$("text").textContent=desc;grip.textContent=right+"  ·  "+(hold?"已暂停":auto?"双人自动":"双人模型");
+function show(){const [name,left,right,title,desc,hint,ai,foe,cards,pick]=states[index];[...$("tabs").children].forEach((b,n)=>b.setAttribute("aria-pressed",String(n===index)));["two","three","four"].forEach((id,i)=>$(id).setAttribute("aria-pressed",String(size===i+2)));
+$("trial").textContent=size===2?"3 人和 4 人为试用":"你 + "+(size-1)+" 位 AI · 试用中，沿用双人模型";
+stage.classList.toggle("group",size>2);
+$("role").textContent="你 · "+left+"　/　队友 · "+[right,"猎手","机器人"].slice(0,size-1).join("、");$("where").textContent=title;$("text").textContent=desc;grip.textContent=(size===2?right:size+" 人试用")+"  ·  "+(hold?"已暂停":auto?size+" 人自动":"双人模型");
 $("auto").textContent=auto?"我来操作":"全自动";$("auto").setAttribute("aria-pressed",String(auto));$("pace").disabled=auto;$("tag").textContent=auto?"代打":"建议";
-$("modeInfo").textContent=hold?(auto?"两边都暂停了，按 F10 继续。":"队友暂停了，你可以继续出牌。"):auto?"你的角色和队友都由 AI 操作。点「我来操作」就能接手。":["你自己打。能先挂易伤时，队友会等你。","你自己打。按结束回合后，队友再出牌。","你自己打。队友有牌就出。"][pace];
+$("modeInfo").textContent=hold?(auto?(size===2?"两边都暂停了，按 F10 继续。":"全队已暂停，按 F10 继续。"):"队友暂停了，你可以继续出牌。"):auto?"你的角色和队友都由 AI 操作。点「我来操作」就能接手。":["你自己打。能先挂易伤时，队友会等你。","你自己打。按结束回合后，队友再出牌。","你自己打。队友有牌就出。"][pace];
 const fmt=t=>t.replace(" → ","\n→ ");panel.classList.toggle("combat",index<3);stage.classList.toggle("two",index===0);
 $("foe2").textContent="花园幽灵鳗 30血";$("foe2").hidden=index!==0||quiet||folded;
-$("advice").textContent=quiet?"建议已关":fmt(hint);$("bot").textContent=hold?"等待继续":fmt(ai);$("pace").textContent=auto?"自动协调":["看牌配合","等我打完","同时出牌"][pace]+"  F9";$("pause").textContent=(hold?"继续":"暂停")+"  F10";$("toggle").textContent=quiet?"开建议":"关建议";$("fold").textContent=folded?"展开":"收起";panel.classList.toggle("shut",folded);$("foe").textContent=foe;$("foe").hidden=!foe||quiet||folded;$("hand").replaceChildren(...cards.map((v,i)=>{let t=document.createElement('div');t.className="card"+(quiet||folded||pick!==i?"":" pick");t.textContent=v;return t}));if(panel.style.left)move(panel.offsetLeft,panel.offsetTop)}
+$("advice").textContent=quiet?"建议已关":fmt(hint);$("bot").textContent=size===2?(hold?"等待继续":fmt(ai)):[ai,...otherSeats[index]].slice(0,size-1).map((move,i)=>(i+2)+"P "+[right,"猎手","机器人"][i]+" · "+(hold?"等待继续":move)).join("\n");$("pace").textContent=auto?"自动协调":["看牌配合","等我打完","同时出牌"][pace]+"  F9";$("pause").textContent=(hold?"继续":"暂停")+"  F10";$("toggle").textContent=quiet?"开建议":"关建议";$("fold").textContent=folded?"展开":"收起";panel.classList.toggle("shut",folded);$("foe").textContent=foe;$("foe").hidden=!foe||quiet||folded;$("hand").replaceChildren(...cards.map((v,i)=>{let t=document.createElement('div');t.className="card"+(quiet||folded||pick!==i?"":" pick");t.textContent=v;return t}));if(panel.style.left)move(panel.offsetLeft,panel.offsetTop)}
 $("auto").onclick=()=>{auto=!auto;hold=false;show()};
-$("pace").onclick=()=>{if(auto)return;pace=(pace+1)%3;show()};$("pause").onclick=()=>{hold=!hold;show()};$("toggle").onclick=()=>{quiet=!quiet;show()};$("fold").onclick=()=>{folded=!folded;show()};$("reset").onclick=()=>{panel.removeAttribute("style");auto=quiet=hold=folded=false;pace=0;show()};
+$("pace").onclick=()=>{if(auto)return;pace=(pace+1)%3;show()};$("pause").onclick=()=>{hold=!hold;show()};$("toggle").onclick=()=>{quiet=!quiet;show()};$("fold").onclick=()=>{folded=!folded;show()};$("reset").onclick=()=>{panel.removeAttribute("style");auto=quiet=hold=folded=false;pace=0;size=2;show()};
 function move(x,y){panel.style.right="auto";panel.style.left=Math.max(2,Math.min(x,stage.clientWidth-panel.offsetWidth-2))+"px";panel.style.top=Math.max(2,Math.min(y,stage.clientHeight-panel.offsetHeight-2))+"px"}
 grip.onpointerdown=e=>{start=[e.clientX-panel.offsetLeft,e.clientY-panel.offsetTop];grip.setPointerCapture(e.pointerId)};grip.onpointermove=e=>{if(start)move(e.clientX-start[0],e.clientY-start[1])};grip.onlostpointercapture=grip.onpointerup=()=>start=null;window.onresize=()=>{if(panel.style.left)move(panel.offsetLeft,panel.offsetTop)};
 window.onkeydown=e=>{let id={F8:"fold",F9:"pace",F10:"pause"}[e.key];if(id&&!e.repeat){e.preventDefault();$(id).click()}};show();

@@ -696,7 +696,7 @@ public sealed partial class ObsEncoder
         CardModel clone = scope.CloneCard(card);
         try
         {
-            clone.UpgradeInternal();
+            global::TowerPair.Local.GameApi.UpgradePreview(clone);
             clone.UpgradePreviewType = combat ? CardUpgradePreviewType.Combat : CardUpgradePreviewType.Deck;
             int pr = EncodeCardRow(clone, Zone.Preview, seat, -1, 1, CardPreviewMode.Upgrade, unpowered: false, linkRow, aux: -1, selCount: 0);
             if (Options.PublicInputsV2)

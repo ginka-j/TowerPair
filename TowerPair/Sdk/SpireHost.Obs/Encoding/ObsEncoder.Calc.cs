@@ -1834,7 +1834,7 @@ public sealed partial class ObsEncoder
             c.SecondWindPer = 0;
             c.SecondWindSlot0Per = 0;
             c.SecondWind2xPer = 0;
-            c.IsTheMoon = Options.CalcClassTruthMisc && card is TheMoon;
+            c.IsTheMoon = Options.CalcClassTruthMisc && card.Id.Entry=="THE_MOON";
             c.SelfHpLoss = 0;
             if (Options.CalcClassTruthMisc && (card is BloodWall || card is Hemokinesis || card is Breakthrough)
                 && card.DynamicVars.TryGetValue("HpLoss", out DynamicVar? selfHpDv))
@@ -1917,11 +1917,11 @@ public sealed partial class ObsEncoder
                 int blockGains = 1;
                 if (Options.CalcFoolDoubleBlock)
                 {
-                    if (card is ChoLimbs)
+                    if (card.Id.Entry=="CHO_LIMBS")
                     {
                         blockGains = 2;
                     }
-                    else if (card is ChoFirm && (arrows > 0 || ArrowCmd.PlayerHasAnyArrows(player)))
+                    else if (card.Id.Entry=="CHO_FIRM" && (arrows > 0 || HasArrows(player)))
                     {
                         blockGains = 2;
                     }
@@ -1957,9 +1957,9 @@ public sealed partial class ObsEncoder
                 }
                 // ChoKi refunds the exact StretchPower amount it consumed during OnPlay, so it gets its full Stretch
                 // block without consuming the one-shot StretchBonus slot for subsequent block cards or replays.
-                bool stretchApplies = Options.CalcFoolStretchOnce && stretchAmt > 0 && _cs != null
-                    && card is not ChoKi
-                    && ((ownBlockAllowed && card.GainsBlock) || (card.Enchantment?.GainsBlock ?? false));
+                bool stretchApplies = !global::TowerPair.Local.GameApi.Classic && Options.CalcFoolStretchOnce && stretchAmt > 0 && _cs != null
+                    && card.Id.Entry!="CHO_KI"
+                    && ((ownBlockAllowed && card.GainsBlock) || (EnchantedBlock(card)));
                 int b = 0;
                 bool hasOwnVar = ownBlockAllowed && (CalcVar(nv, _cCalcBlock, -1, out b) || CalcVar(nv, _cBlock, -1, out b));
                 int cardBlkNo = 0, cardBlkWithStretch = 0, cardBlkSlot0 = 0, cardBlk2x = 0;
@@ -2203,7 +2203,7 @@ public sealed partial class ObsEncoder
             {
                 c.HasHits = true;
             }
-            else if (!c.HasHits && card is WahBlast)
+            else if (!c.HasHits && card.Id.Entry=="WAH_BLAST")
             {
                 // WahBlast.cs: hitCount = HitsTwice ? 2 : 1, where HitsTwice = the player holds Cho or Ki.
                 // SEATS.MELODY_BITS packs Wah=1, Cho=2, Ki=4 for FOOL (ObsEncoder.Combat.cs:32-52).
@@ -3085,7 +3085,8 @@ public sealed partial class ObsEncoder
             for (int ci = 0; ci < nCand; ci++)
             {
                 ref CalcCard cc = ref _calcCards[ci];
-                if (cc.Model is not Judgement jCard)
+                var jCard=cc.Model;
+                if (jCard?.Id.Entry!="JUDGEMENT")
                 {
                     continue;
                 }
@@ -3448,7 +3449,7 @@ public sealed partial class ObsEncoder
             return false;
         }
         int raw = dv is CalculatedVar cv ? (int)cv.Calculate(null) : dv.IntValue;
-        if ((dv is HitCountVar || dv is CalculatedHitCountVar) && card.CombatState != null && card.Owner != null)
+        if ((global::TowerPair.Local.GameApi.Classic || IsHitCounter(dv)) && card.CombatState != null && card.Owner != null)
         {
             raw = (int)Hook.ModifyAttackHitCount(card.CombatState, DamageCmd.Attack(0m).FromCard(card, null), raw);
         }
@@ -3508,7 +3509,7 @@ public sealed partial class ObsEncoder
         _calcShivBase.UpgradePreviewType = CardUpgradePreviewType.Combat;
 
         _calcShivUpg = (Shiv)ModelDb.Card<Shiv>().ToMutable();
-        _calcShivUpg.UpgradeInternal();
+        global::TowerPair.Local.GameApi.UpgradePreview(_calcShivUpg);
         _calcShivUpg.FinalizeUpgradeInternal();
         _calcShivUpg.UpgradePreviewType = CardUpgradePreviewType.Combat;
 
@@ -3517,7 +3518,7 @@ public sealed partial class ObsEncoder
         _calcShivInky.UpgradePreviewType = CardUpgradePreviewType.Combat;
 
         _calcShivUpgInky = (Shiv)ModelDb.Card<Shiv>().ToMutable();
-        _calcShivUpgInky.UpgradeInternal();
+        global::TowerPair.Local.GameApi.UpgradePreview(_calcShivUpgInky);
         _calcShivUpgInky.FinalizeUpgradeInternal();
         _calcShivUpgInky.EnchantInternal(ModelDb.Enchantment<Inky>().ToMutable(), 1m);
         _calcShivUpgInky.UpgradePreviewType = CardUpgradePreviewType.Combat;
@@ -3633,7 +3634,7 @@ public sealed partial class ObsEncoder
                 props = cdv.Props;
                 isOsty = cdv.IsFromOsty;
                 dealer = isOsty ? player.Osty : player.Creature;
-                isArrow = props.HasFlag(ValueProp.FromArrow);
+                isArrow = global::TowerPair.Local.GameApi.IsArrow(props);
                 return true;
             }
             if (c.DmgVar == _cDamage)
@@ -3644,7 +3645,7 @@ public sealed partial class ObsEncoder
                     props = dv.Props;
                     isOsty = false;
                     dealer = player.Creature;
-                    isArrow = props.HasFlag(ValueProp.FromArrow);
+                    isArrow = global::TowerPair.Local.GameApi.IsArrow(props);
                     return true;
                 }
                 if (c.DmgAllowEnchant && card.Enchantment != null && card.Enchantment.DynamicVars.TryGetValue("Damage", out DynamicVar? edv0) && edv0 is DamageVar edv)
@@ -3653,7 +3654,7 @@ public sealed partial class ObsEncoder
                     props = edv.Props;
                     isOsty = false;
                     dealer = player.Creature;
-                    isArrow = props.HasFlag(ValueProp.FromArrow);
+                    isArrow = global::TowerPair.Local.GameApi.IsArrow(props);
                     return true;
                 }
             }
@@ -3663,7 +3664,7 @@ public sealed partial class ObsEncoder
                 props = odv.Props;
                 isOsty = true;
                 dealer = player.Osty;
-                isArrow = props.HasFlag(ValueProp.FromArrow);
+                isArrow = global::TowerPair.Local.GameApi.IsArrow(props);
                 return true;
             }
         }
@@ -3854,7 +3855,7 @@ public sealed partial class ObsEncoder
                 int nv = _w.CollectVarsOf(T.Cards, c.Row, _calcVarIdx);
                 pe = CalcVar(nv, c.DmgVar, e, out int targeted, c.DmgAllowEnchant) ? targeted : c.DmgUntargeted;
             }
-            if (Options.CalcClassTruthMisc && c.Model is Nail && !ArrowCmd.CreatureIsImpaledByArrow(enemy))
+            if (Options.CalcClassTruthMisc && c.Model?.Id.Entry=="NAIL" && !IsImpaled(enemy))
             {
                 pe = 0;
             }
@@ -6175,4 +6176,13 @@ public sealed partial class ObsEncoder
     private static int RoutePlus(int m, int add) => m >= RouteInf ? RouteInf : m + add;
 
     private static int RouteOut(int m) => m >= RouteInf ? -1 : m;
+    // Fool-only API. Its types do not exist on 0.111.1.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool HasArrows(Player p)=>ArrowCmd.PlayerHasAnyArrows(p);
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsImpaled(Creature c)=>ArrowCmd.CreatureIsImpaledByArrow(c);
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool EnchantedBlock(CardModel c)=>c.Enchantment?.GainsBlock ?? false;
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static bool IsHitCounter(DynamicVar v)=>v is HitCountVar or CalculatedHitCountVar;
 }

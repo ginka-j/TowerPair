@@ -41,7 +41,11 @@ public static partial class PlayLeft
         public override bool IsConnected=>active;
         public override IEnumerable<ulong> ConnectedPeerIds=>Array.Empty<ulong>();
         public override void StopHost(NetError reason,bool now=false)=>active=false;
+#if PUBLIC_111
+        public override void DisconnectClient(ulong peerId,NetError reason,bool now=false){}
+#else
         public override void DisconnectClient(ulong peerId,NetError reason,bool now=false,string? debugReason=null){}
+#endif
         public override void SetHostIsClosed(bool isClosed){}
         public override string? GetRawLobbyIdentifier()=>null;
         public override void SendMessageToAll(byte[] bytes,int length,NetTransferMode mode,int channel=0){}
@@ -65,7 +69,11 @@ public static partial class PlayLeft
         for(int i=0;i<PeerCount-1;i++)
         {
             ulong id=Guest+(ulong)i;
+#if !PUBLIC_111
             var guest=lobby.TryAddPlayerInFirstAvailableSlot(who.unlockState,who.maxStandardAscension,who.maxBlitzAscension,false,id)
+#else
+            var guest=lobby.TryAddPlayerInFirstAvailableSlot(who.unlockState,who.maxMultiplayerAscensionUnlocked,false,id)
+#endif
                 ??throw new Exception("no guest seat");
             lobby.LobbyListener.PlayerConnected(guest);
             var key=new[]{"SILENT","DEFECT","REGENT"}[i];
@@ -74,7 +82,7 @@ public static partial class PlayLeft
             lobby.ChangeCharacter(id,other,false);
             lobby.HandlePlayerReadyMessage(new LobbyPlayerSetReadyMessage{ready=true},id);
         }
-        if(Arg("PEER")=="second")lobby.Players.Reverse();
+        if(Arg("PEER")=="second" || Arg("LAST")=="yes")lobby.Players.Reverse();
         Log($"QA ready with {PeerCount-1} unmodded guest(s)");
     }
     [HarmonyPatch(typeof(CombatStateSynchronizer),nameof(CombatStateSynchronizer.StartSync))]
@@ -109,27 +117,16 @@ public static partial class PlayLeft
             Log("QA guest sync");
         }
         if(run.CurrentRoom==null || server.IsGameLoading)return true;
-        if(PeerCount>2)
-        {
-            if(run.Players.Count!=PeerCount || tree!.Root.GetNodeOrNull<CanvasLayer>("TowerPairHud")!=null ||
-               run.Players.Any(p=>manager.MapSelectionSynchronizer?.GetVote(p)!=null))
-                throw new Exception("large lobby must stay idle");
-            if(seen==0)seen=now;
-            if(now>=seen+2600)
-            {
-                Log($"PASS {PeerCount} players entered room, no HUD, no local AI or votes, requests={requests}");
-                tree.Quit();next=ulong.MaxValue;
-            }
-            return true;
-        }
-        if(ReferenceEquals(run.Players[0],local)!=(Arg("PEER")=="first"))throw new Exception("seat order not exercised");
+        if(run.Players.Count!=PeerCount)throw new Exception("wrong number of peers");
+        int localSeat=Arg("LAST")=="yes" || Arg("PEER")=="second"?PeerCount-1:0;
+        if(run.Players[localSeat]!=local)throw new Exception("seat order not exercised");
         var overlay=tree!.Root.GetNodeOrNull<CanvasLayer>("TowerPairHud");
         if(overlay==null)return true;
         if(overlay.FindChild("Pace",true,false) is Button {Visible:true})throw new Exception("guest pace button visible");
         var title=(Label)overlay.FindChild("Grip",true,false);
-        if(!title.Text.Contains("真人队友"))throw new Exception("guest not marked");
+        if(!title.Text.Contains($"{PeerCount} 人联机"))throw new Exception("guest not marked");
         var toggle=(Button)overlay.FindChild("Auto",true,false);
-        if(seen==0){seen=now;Log("QA local seat "+(local==run.Players[0]?1:2));}
+        if(seen==0){seen=now;Log($"QA local seat {localSeat+1}/{PeerCount}");}
         if(!autoClicked)
         {
             if(toggle.Text!="全自动")throw new Exception("opt-in expected");
@@ -143,12 +140,13 @@ public static partial class PlayLeft
             if(!battle.IsInProgress || !battle.IsPartOfPlayerTurn(friend) || friend.PlayerCombatState==null)return true;
             var hand=friend.PlayerCombatState.Hand;
             if(hand.Cards.Count==0 || manager.ActionExecutor.IsRunning || !manager.ActionQueueSet.IsEmpty)return true;
-            string signature=string.Join(",",hand.Cards.Select(c=>c.Id.Entry));
+            string signature=string.Join("|",run.Players.Where(p=>p!=local).Select(p=>
+                p.PlayerCombatState!.Energy+":"+string.Join(",",p.PlayerCombatState.Hand.Cards.Select(c=>c.Id.Entry))));
             if(guestHand==null)
             {
                 guestEnergy=friend.PlayerCombatState.Energy;guestHand=signature;Log("guest hand "+signature+" energy="+guestEnergy);
             }
-            if(battle.IsPlayerReadyToEndTurn(friend) || guestHand!=signature || guestEnergy!=friend.PlayerCombatState.Energy)
+            if(run.Players.Any(p=>p!=local && battle.IsPlayerReadyToEndTurn(p)) || guestHand!=signature || guestEnergy!=friend.PlayerCombatState.Energy)
                 throw new Exception("guest hand or turn changed");
             if(battle.IsPlayerReadyToEndTurn(local))
             {
@@ -163,7 +161,7 @@ public static partial class PlayLeft
             return true;
         }
         var sync=manager.MapSelectionSynchronizer;
-        if(sync?.GetVote(friend)!=null)throw new Exception("guest vote");
+        if(run.Players.Any(p=>p!=local && sync?.GetVote(p)!=null))throw new Exception("guest vote");
         if(sync?.GetVote(local)!=null)
         {
             if(gotVote==0){gotVote=now;Log("local voted, guest abstained");}
@@ -171,11 +169,15 @@ public static partial class PlayLeft
             {
                 if(Arg("PEERBATTLE")=="yes" && sync.GetVote(local) is {} choice)
                 {
-                    var command=new VoteForMapCoordAction(friend,run.MapLocation,choice);
-                    var eventMessage=new RequestEnqueueActionMessage {
-                        location=manager.RunLocationTargetedBuffer.CurrentLocation,action=command.ToNetAction()};
-                    friendVoted=true;Log("QA guest casts one matching map vote");
-                    server._messageBus.SendMessageToAllHandlers(eventMessage,Guest);return true;
+                    friendVoted=true;
+                    foreach(var guest in run.Players.Where(p=>p!=local))
+                    {
+                        var command=new VoteForMapCoordAction(guest,run.MapLocation,choice);
+                        var eventMessage=new RequestEnqueueActionMessage {
+                            location=manager.RunLocationTargetedBuffer.CurrentLocation,action=command.ToNetAction()};
+                        server._messageBus.SendMessageToAllHandlers(eventMessage,guest.NetId);
+                    }
+                    Log($"QA {PeerCount-1} guests cast matching map votes");return true;
                 }
                 toggle.EmitSignal(BaseButton.SignalName.Pressed);
                 Log("PASS owner only, guest still idle, requests="+requests);tree.Quit();next=ulong.MaxValue;

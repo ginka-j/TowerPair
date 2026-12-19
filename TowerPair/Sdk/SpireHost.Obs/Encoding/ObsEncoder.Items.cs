@@ -207,6 +207,12 @@ public sealed partial class ObsEncoder
                 row[OrbC.Evoke] = (int)orbs[i].EvokeVal;
             }
         }
+        if (!global::TowerPair.Local.GameApi.Classic) EncodeArrowSlots(players);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private void EncodeArrowSlots(IReadOnlyList<Player> players)
+    {
         for (int s = 0; s < _nSeats; s++)
         {
             PlayerCombatState? pcs = players[s].PlayerCombatState;

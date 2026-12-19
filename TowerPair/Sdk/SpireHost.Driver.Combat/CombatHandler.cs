@@ -165,7 +165,7 @@ public static class BoardMoves
 
         // ---- potions: NPotionPopup rules (Nodes.Potions/NPotionPopup.cs:146-197, 374-423) ----
         IReadOnlyList<PotionModel?> slots = player.PotionSlots;
-        bool beltOpen = player.CanUseOrRemovePotions && !rm.IsPotionUseLocked; // owner alive: guaranteed by the seat predicate
+        bool beltOpen = player.CanUseOrRemovePotions && (global::TowerPair.Local.GameApi.Classic || !global::TowerPair.Local.GameApi.PotionLocked(rm));
         for (int i = 0; i < slots.Count; i++)
         {
             PotionModel? potion = slots[i];

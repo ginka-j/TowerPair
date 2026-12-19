@@ -9,6 +9,10 @@
    <PathMap>$(MSBuildProjectDirectory)=/TowerPair</PathMap>
    <NoWarn>$(NoWarn);CS0436;CS0618;MSB3277</NoWarn>
  </PropertyGroup>
+ <PropertyGroup Condition="'$(GameBranch)' == '111'">
+   <DefineConstants>$(DefineConstants);PUBLIC_111</DefineConstants>
+   <IntermediateOutputPath>obj/Public111/</IntermediateOutputPath>
+ </PropertyGroup>
  <ItemGroup>
    <Reference Include="sts2" HintPath="$(Api)" Private="false"/>
    <Reference Include="GodotSharp" HintPath="$(Runtime)/GodotSharp.dll" Private="false"/>

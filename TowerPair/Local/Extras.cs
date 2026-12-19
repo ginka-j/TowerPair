@@ -29,11 +29,11 @@ internal sealed partial class PairSession
         {
             if(Entry.Current is not {} pair || !pair.Bound)return;
             if(__0==pair.Left)pair.ownerRelics=__1;
-            else if(pair.HasBot && __0==pair.Right)pair.relics=__1;
+            else if(Entry.BotFor(__0) is {} bot)bot.relics=__1;
         }
         static void Postfix(Player __0,Task<RelicModel> __result)
         {
-            if(__result.IsCompleted && Entry.Current is {} pair && pair.HasBot && __0==pair.Right)pair.relics=null;
+            if(__result.IsCompleted && Entry.BotFor(__0) is {} pair)pair.relics=null;
         }
     }
     [HarmonyPatch(typeof(CardReward),"OnSelect")]
@@ -41,12 +41,12 @@ internal sealed partial class PairSession
     {
         static void Prefix(CardReward __instance)
         {
-            if(Entry.Current is {} pair && pair.HasBot && __instance.Player==pair.Right && pair.Bound)
+            if(Entry.BotFor(__instance.Player) is {} pair)
                 pair.selectingCard=__instance;
         }
         static void Postfix(CardReward __instance)
         {
-            if(Entry.Current is {} pair && pair.selectingCard==__instance)pair.selectingCard=null;
+            if(Entry.BotFor(__instance.Player) is {} pair && pair.selectingCard==__instance)pair.selectingCard=null;
         }
     }
     private CrystalSphereMinigame? humanSphere,botSphere;
@@ -59,14 +59,15 @@ internal sealed partial class PairSession
     [HarmonyPatch(typeof(CardSelectCmd),nameof(CardSelectCmd.FromChooseABundleScreen))]
     private static class Pack
     {
-        static void Prefix(Player __0,IReadOnlyList<IReadOnlyList<CardModel>> __1,bool __2)
+        static void Prefix(Player __0,IReadOnlyList<IReadOnlyList<CardModel>> __1,object[] __args)
         {
-            if(Entry.Current is not {} pair || !pair.HasBot || __0!=pair.Right || !pair.Bound)return;
-            pair.bundle=__1.Count==0?null:new BundleContext{Player=__0,Bundles=__1,CanSkip=__2};
+            bool canSkip=__args.Length>2 && __args[2] is true;
+            if(Entry.BotFor(__0) is not {} pair)return;
+            pair.bundle=__1.Count==0?null:new BundleContext{Player=__0,Bundles=__1,CanSkip=canSkip};
         }
         static void Postfix(Player __0,Task<IEnumerable<CardModel>> __result)
         {
-            if(Entry.Current is {} pair && pair.HasBot && __0==pair.Right && __result.IsCompleted)pair.bundle=null;
+            if(Entry.BotFor(__0) is {} pair && __result.IsCompleted)pair.bundle=null;
         }
     }
     [HarmonyPatch(typeof(CrystalSphereMinigame),nameof(CrystalSphereMinigame.PlayMinigame))]
@@ -75,8 +76,9 @@ internal sealed partial class PairSession
         static void Prefix(CrystalSphereMinigame __instance)
         {
             if(Entry.Current is not {} pair || !pair.Bound)return;
-            if(pair.HasBot && __instance.Owner==pair.Right)pair.botSphere=__instance;
-            else if(__instance.Owner==pair.Left)pair.humanSphere=__instance;
+            var owner=__instance._owner;
+            if(Entry.BotFor(owner) is {} bot)bot.botSphere=__instance;
+            else if(owner==pair.Left)pair.humanSphere=__instance;
         }
     }
     private static Decision BundleOptions(int seat,BundleContext pack)
@@ -90,7 +92,7 @@ internal sealed partial class PairSession
     private bool BundleReply(Pending q)
     {
         if(q.Pack==null || q.Prompt!=null)return false;
-        var d=BundleOptions(1,q.Pack);
+        var d=BundleOptions(PartnerSeat,q.Pack);
         if(!Choose(d,out var a))return true;
         q.Pack=null;Reply(q,PlayerChoiceResult.FromIndex(a.Verb==Verb.Skip?-1:a.Source.Index));
         State(a.Verb==Verb.Skip?"跳过卡包":$"拿了第 {a.Source.Index+1} 组");return true;
@@ -120,7 +122,8 @@ internal sealed partial class PairSession
         }
         if(NOverlayStack.Instance?.Peek() is NChooseABundleSelectionScreen screen && screen._bundles?.Count>0)
         {
-            Advise(BundleOptions(LocalSeat,new BundleContext{Player=Left,Bundles=screen._bundles,CanSkip=screen._canSkip}));
+            Advise(BundleOptions(LocalSeat,new BundleContext{Player=Left,Bundles=screen._bundles,
+                CanSkip=!GameApi.Classic && GameApi.Skippable(screen)}));
             return true;
         }
         if(humanSphere is {DivinationCount:>0,IsFinished:false} m && m.cells!=null)
@@ -140,11 +143,11 @@ internal sealed partial class PairSession
                 botSphere=null;lastCell=false;
                 var end=new CrystalSphereRewardsMessage{Location=Manager.RunLocationTargetedBuffer.CurrentLocation};
                 foreach(var i in m._revealed)end.rewards.Add(i.ToSerializable());
-                Link.Receive(Run,end);State("占卜完成");return true;
+                Link.Receive(Run,Right.NetId,end);State("占卜完成");return true;
             }
         }
         if(m.cells==null || m.DivinationCount<=0)return true;
-        var d=SphereOptions(1,m);
+        var d=SphereOptions(PartnerSeat,m);
         if(!Choose(d,out var a) || a.Source.Object is not CrystalSphereCell {IsHidden:true} cell)return true;
         if(m.CrystalSphereTool!=(Tool)a.Aux)m.SetTool((Tool)a.Aux);
         lastCell=m.DivinationCount==1;

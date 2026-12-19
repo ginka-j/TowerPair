@@ -21,21 +21,23 @@ internal sealed partial class PairSession
     {
         static void Postfix(GenericHookGameAction __instance)
         {
-            if(__instance.OwnerId!=SeatLink.Companion || !Entry.Here(out var link,out var run))return;
+            var sender=__instance.OwnerId;
+            if(!Entry.Here(out var link,out var run) || !link.Controls(run,sender))return;
             var msg=new RequestEnqueueHookActionMessage{
                 hookActionId=__instance.HookId,gameActionType=__instance.ActionType,
                 location=Manager.RunLocationTargetedBuffer.CurrentLocation};
-            link.Later(()=>{ if(link.Owns(run))link.Receive(run,msg); });
+            link.Later(()=>{ if(link.Owns(run))link.Receive(run,sender,msg); });
         }
     }
     private static void Continue(GameAction? action)
     {
-        if(action?.OwnerId!=SeatLink.Companion || action.Id is not uint id || !Entry.Here(out var link,out var run))return;
+        if(action?.Id is not uint id || !Entry.Here(out var link,out var run) || !link.Controls(run,action.OwnerId))return;
+        var sender=action.OwnerId;
         var msg=new RequestResumeActionAfterPlayerChoiceMessage{
             actionId=id,location=Manager.RunLocationTargetedBuffer.CurrentLocation};
         link.Later(()=>{
             if(!link.Owns(run))return;
-            link.Receive(run,msg);
+            link.Receive(run,sender,msg);
             Entry.Log($"Resume choice action {id}");
         });
     }
@@ -64,7 +66,7 @@ internal sealed partial class PairSession
             Entry.Log($"Selecting {p.Kind} {raw.Count} pick {rule.EffMin}-{rule.EffMax}");
         }
         var selected=grid.Picked;
-        var d=GridActions(grid,rule,1);
+        var d=GridActions(grid,rule,PartnerSeat);
         if(d.Actions.Count!=0)
         {
             if(!Choose(d,out var choice))return;
@@ -150,6 +152,9 @@ internal sealed partial class PairSession
             grid.Picked.Add(card);grid.PickedOrdinals.Add(index);grid.OptionPicked[index]=1;
         }
         var d=GridActions(grid,rule,LocalSeat);
+        if(grid.Picked.Count>0 && NOverlayStack.Instance?.Peek() is
+           NDeckUpgradeSelectScreen or NDeckCardSelectScreen or NDeckTransformSelectScreen or NDeckEnchantSelectScreen)
+            d.Actions.RemoveAll(a=>a.Verb is Verb.Cancel or Verb.Skip);
         if(grid.Picked.Count>0 && grid.Picked.Count>=rule.EffMax && rule.Allows(grid.Picked.Count))
         {
             d.Actions.Clear();d.Add(Verb.ConfirmSelection,LocalSeat);

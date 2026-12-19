@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using MegaCrit.Sts2.Core.Saves;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Entities.Multiplayer;
 using MegaCrit.Sts2.Core.GameActions;
@@ -13,11 +15,27 @@ using MegaCrit.Sts2.Core.TestSupport;
 
 namespace TowerPair.Local;
 
-// The game's test transport allows one in-process partner with no listener and no Steam lobby.
+// The game's test transport allows in-process partners with no listener and no Steam lobby.
 // All player-initiated actions below pass through the host's ordinary request handlers.
 internal sealed class SeatLink : AbstractTestNetHost
 {
     internal const ulong Companion = 0x544F57455232UL;
+#if BUNDLED_MODEL
+    internal const int Capacity = 4;
+#else
+    internal const int Capacity = 2;
+#endif
+    // Retain seat 2's original id for 0.4 saves. Only the exact, ordered set
+    // created by our offline host is eligible, never a remote user's seat.
+    internal static ulong IdAt(int seat) => seat > 0 && seat < Capacity
+        ? Companion + (ulong)(seat - 1) : throw new ArgumentOutOfRangeException(nameof(seat));
+    internal static bool IsBotId(ulong id) => id >= Companion && id < Companion + Capacity - 1;
+    internal static bool IsParty([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] SerializableRun? save, ulong owner)
+    {
+        if (save?.Players is not {Count:>=2 and <=Capacity} seats || seats[0].NetId!=owner || IsBotId(owner)) return false;
+        for(int i=1;i<seats.Count;i++) if(seats[i].NetId!=IdAt(i))return false;
+        return true;
+    }
     internal NetHostGameService Service { get; }
     public override ulong NetId { get; } = PlatformUtil.GetLocalPlayerId(PlatformUtil.PrimaryPlatform);
     private bool active;
@@ -27,21 +45,23 @@ internal sealed class SeatLink : AbstractTestNetHost
     {
         var service = new NetHostGameService(PeerVersionInfo.LocalDefault());
         var local = new SeatLink(service);
-        var started = service.StartTestHost(local, 1);
+        var started = service.StartTestHost(local, Capacity - 1);
         if (!started.IsCompletedSuccessfully || started.Result.HasValue || !local.IsConnected)
-            throw new InvalidOperationException("无法建立本地双人房间");
+            throw new InvalidOperationException("无法建立本地 AI 房间");
         return local;
     }
     public override Task<NetErrorInfo?> StartHost(int maxClients)
     {
-        if (maxClients != 1 || NetId == Companion) throw new InvalidOperationException("双人座位分配异常");
+        if (maxClients != Capacity - 1 || IsBotId(NetId)) throw new InvalidOperationException("AI 座位分配异常");
         active = true;
         return Task.FromResult<NetErrorInfo?>(null);
     }
     public override bool IsConnected => active;
     public override IEnumerable<ulong> ConnectedPeerIds => Array.Empty<ulong>();
     public override void StopHost(NetError reason, bool now = false) { active = false; pending.Clear(); }
-    public override void DisconnectClient(ulong peerId, NetError reason, bool now = false, string? debugReason = null) { }
+    // Each client implements one of these overloads. This host has no connected peers.
+    public override void DisconnectClient(ulong peerId, NetError reason, bool now) { }
+    public override void DisconnectClient(ulong peerId, NetError reason, bool now, string? debugReason) { }
     public override void SetHostIsClosed(bool isClosed) { }
     public override string? GetRawLobbyIdentifier() => null;
     public override void SendMessageToAll(byte[] bytes, int length, NetTransferMode mode, int channel = 0) { }
@@ -50,11 +70,17 @@ internal sealed class SeatLink : AbstractTestNetHost
 
     // Only an offline service with no actual peer may accept companion input.
     internal bool PrivateRoom => active && ReferenceEquals(Service.NetHost,this) &&
-        Service.ConnectedPeers.Count==0;
-    internal bool Owns(RunState state) =>
-        PrivateRoom && ReferenceEquals(RunManager.Instance.NetService, Service) &&
-        state.Players.Count == 2 && state.Players[0].NetId == NetId && state.Players[1].NetId == Companion &&
-        ReferenceEquals(RunManager.Instance.DebugOnlyGetState(),state);
+        GameApi.Empty(Service);
+    internal bool Owns(RunState state)
+    {
+        if (!PrivateRoom || !ReferenceEquals(RunManager.Instance.NetService, Service) ||
+            !ReferenceEquals(RunManager.Instance.DebugOnlyGetState(),state) ||
+            state.Players.Count is <2 or >Capacity || state.Players[0].NetId != NetId) return false;
+        for(int i=1;i<state.Players.Count;i++) if(state.Players[i].NetId!=IdAt(i))return false;
+        return true;
+    }
+    internal bool Controls(RunState state,ulong id) =>
+        Owns(state) && IsBotId(id) && state.Players.Skip(1).Any(p=>p.NetId==id);
 
     internal void Later(Action a) { if (active) pending.Enqueue(a); }
     internal void Flush()
@@ -63,19 +89,19 @@ internal sealed class SeatLink : AbstractTestNetHost
         int n = Math.Min(pending.Count, 16);
         while (n-- > 0 && active && pending.TryDequeue(out var f)) f();
     }
-    internal void Receive<T>(RunState state, T msg) where T : INetMessage
+    internal void Receive<T>(RunState state, ulong sender, T msg) where T : INetMessage
     {
-        if (!Owns(state)) throw new InvalidOperationException("本机双排房间已结束");
-        Service._messageBus.SendMessageToAllHandlers(msg, Companion);
+        if (!Controls(state,sender)) throw new InvalidOperationException("AI 座位已失效");
+        Service._messageBus.SendMessageToAllHandlers(msg, sender);
     }
     internal void Play(RunState state, GameAction action)
     {
-        if (action.OwnerId != Companion || !Owns(state))
+        if (!Controls(state,action.OwnerId))
             throw new InvalidOperationException("禁止替玩家操作");
         var request = new RequestEnqueueActionMessage {
             location = RunManager.Instance.RunLocationTargetedBuffer.CurrentLocation, action = action.ToNetAction()
         };
-        Receive(state, request);
-        Entry.Log("S2 " + action.GetType().Name);
+        Receive(state, action.OwnerId, request);
+        Entry.Log($"S{action.OwnerId-Companion+2} {action.GetType().Name}");
     }
 }

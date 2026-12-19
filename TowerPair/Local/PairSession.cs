@@ -21,14 +21,18 @@ internal sealed partial class PairSession : IDisposable
     private SeatLink Link=>companion is {} offline && offline.Owns(Run)
         ?offline:throw new InvalidOperationException("真人队友禁止代操作");
     internal bool HasBot=>companion!=null;
+    private readonly PairSession owner;
+    internal PairSession[] Team {get;}
     internal int LocalSeat {get;}
+    internal int PartnerSeat {get;}
+    private readonly int count;
     internal Player Left {get;}
     internal Player Right {get;}
     private readonly object network;
-    internal bool Bound=>ReferenceEquals(network,Manager.NetService) && Run.Players.Count==2 &&
-        Run.Players[LocalSeat]==Left && Run.Players[1-LocalSeat]==Right &&
+    internal bool Bound=>ReferenceEquals(network,Manager.NetService) && Run.Players.Count==count &&
+        Run.Players[LocalSeat]==Left && Run.Players[PartnerSeat]==Right &&
         Left.NetId==Manager.NetService.NetId && (companion?.Owns(Run)??Entry.HumanPair(Run));
-    internal bool Watches(Player? p)=>Bound && (p==Left || (HasBot && p==Right));
+    internal bool Watches(Player? p)=>p!=null && Bound && (p==Left || (HasBot && Team.Any(s=>s.Right==p)));
     private readonly RunContext episode;
     private readonly Worker actor;
     private static RunManager Manager=>RunManager.Instance;
@@ -44,24 +48,46 @@ internal sealed partial class PairSession : IDisposable
     private void State(string text)
     {
         if(status==text)return;
-        status=text;Entry.Log("Status "+text);
+        status=text;Entry.Log($"Status S{PartnerSeat+1} {text}");
     }
-    internal PairSession(RunState run,SeatLink? link)
+    internal PairSession(RunState run,SeatLink? link,PairSession? leader=null,int partner=1)
     {
-        Run=run;companion=link;network=Manager.NetService;
-        LocalSeat=run.Players[0].NetId==Manager.NetService.NetId?0:1;
-        Left=run.Players[LocalSeat];Right=run.Players[1-LocalSeat];
-        episode=new RunContext(run,LocalSeat);
-        if(!Bound)throw new InvalidOperationException("本机座位不匹配");
-        if(HasBot)PairMenu.LastRole=Right.Character.Id.Entry;
-        Entry.Log($"Seat1={run.Players[0].Character.Id.Entry} Seat2={run.Players[1].Character.Id.Entry} local={LocalSeat+1} bot={HasBot}");
-        actor=new Worker(run.Players[0].Character.Id.Entry,run.Players[1].Character.Id.Entry);
+        Run=run;companion=link;network=Manager.NetService;count=run.Players.Count;
+        owner=leader??this;
+        LocalSeat=Enumerable.Range(0,count).Single(i=>run.Players[i].NetId==Manager.NetService.NetId);
+        PartnerSeat=HasBot?partner:(LocalSeat+1)%count;
+        Left=run.Players[LocalSeat];Right=run.Players[PartnerSeat];
+        episode=new RunContext(run,LocalSeat,PartnerSeat);
+        if(!Bound || Left==Right)throw new InvalidOperationException("本机座位不匹配");
+        if(leader!=null)
+        {
+            Team=leader.Team;actor=leader.actor;
+            return;
+        }
+        Team=new PairSession[HasBot?count-1:1];Team[0]=this;
+        string[] roles=run.Players.Select(p=>p.Character.Id.Entry).ToArray();
+        Entry.Log($"Seats={string.Join("+",roles)} local={LocalSeat+1} bot={HasBot}");
+#if BUNDLED_MODEL
+        actor=new Worker(roles,LocalSeat,PartnerSeat,HasBot);
+#else
+        actor=new Worker(roles[0],roles[1]);
+#endif
+        if(HasBot)
+        {
+            PairMenu.LastRole=roles[1];
+            for(int seat=2;seat<count;seat++)Team[seat-1]=new PairSession(run,link,this,seat);
+        }
     }
     public void Dispose()
     {
+        if(this!=owner)return;
         actor.Dispose();
         if(Godot.GodotObject.IsInstanceValid(overlay))overlay!.QueueFree();
         overlay=null;
+    }
+    private void InvalidateParty()
+    {
+        foreach(var session in Team)session.Invalidate();
     }
     private void ResetNote(){ClearTip("等局面稳定");nextPlay="";}
     private void Invalidate(){if(answer!=null)stale=true;planned=-1;nextPlay="";}
@@ -89,7 +115,7 @@ internal sealed partial class PairSession : IDisposable
     {
         move=default;
         d.Episode=episode;
-        if (!HasBot || d.ActingSeat!=1 || d.Actions.Count==0 || d.Actions.Any(a=>a.Seat!=1))return false;
+        if (!HasBot || d.ActingSeat!=PartnerSeat || d.Actions.Count==0 || d.Actions.Any(a=>a.Seat!=PartnerSeat))return false;
         d.Seal(false);
         if (d.Actions.Count==0)return false;
         if(actor.Waiting){State("加载双人模型");return false;}
@@ -101,7 +127,7 @@ internal sealed partial class PairSession : IDisposable
             {
                 if(Godot.Time.GetTicksMsec()<performAt)return false;
                 planned=-1;nextPlay="";
-                move=d.Actions[pick];actor.Accepted(pick);
+                move=d.Actions[pick];actor.Accepted(pick,PartnerSeat);
                 Entry.Log($"Model {d.Kind} row {pick}/{d.Actions.Count} {move.Verb} S{move.Seat+1}");
                 return true;
             }
@@ -120,14 +146,14 @@ internal sealed partial class PairSession : IDisposable
             {
                 int n=completed.Result;
                 move=d.Actions[n];
-                if(!pilot && d.Kind==DecisionKind.Combat && PairMenu.Pace!=Pacing.Quick)
+                if(!owner.pilot && d.Kind==DecisionKind.Combat && PairMenu.Pace!=Pacing.Quick)
                 {
                     planned=n;planTicket=id;
                     nextPlay="准备"+NameAction(move,Right);
                     performAt=Godot.Time.GetTicksMsec()+420;
                     return false;
                 }
-                actor.Accepted(n);
+                actor.Accepted(n,PartnerSeat);
                 Entry.Log($"Model {d.Kind} row {n}/{d.Actions.Count} {move.Verb} S{move.Seat+1}");
                 return true;
             }
@@ -154,20 +180,23 @@ internal sealed partial class PairSession : IDisposable
         if(!ReferenceEquals(entered,Run.CurrentRoom))
         {
             entered=Run.CurrentRoom;committed=null;ResetNote();EnterVisit();episode.TrackRooms(false);episode.PartnerCampDone=false;next=now+350;leaveAfter=now+1250;awaitingReward=entered is CombatRoom;Invalidate();lastProgress=now;
-            Entry.Log("Floor "+Run.TotalFloor+" "+entered?.GetType().Name);
+            if(this==owner)Entry.Log("Floor "+Run.TotalFloor+" "+entered?.GetType().Name);
         }
         if(entered==null || Manager.NetService.IsGameLoading)return;
         liveMenu=null;
         if(Fight.IsInProgress)leaveAfter=now+8500;
-        CoachTick(now);
-        Entry.Guard(RenderHud);
-        if(paused || Manager.IsPaused || Manager.IsCleaningUp || Manager.IsAbandoned)return;
+        if(this==owner)
+        {
+            CoachTick(now);
+            Entry.Guard(RenderHud);
+        }
+        if(owner.paused || Manager.IsPaused || Manager.IsCleaningUp || Manager.IsAbandoned)return;
         if(HasBot && questions.Any(q=>!q.Completion.IsCompleted))
         {
             if(now>=next)Prompt(now);
             return;
         }
-        if(pilot)
+        if(this==owner && pilot)
         {
             try{if(DriveOwner(now))return;}
             catch(Exception ex){Entry.Log("Owner error "+ex);GiveBack("这一步请你处理");return;}
@@ -206,13 +235,14 @@ internal sealed partial class PairSession : IDisposable
         if(!Right.Creature.IsAlive || Fight.IsPlayerReadyToEndTurn(Right)){State("本回合已结束");return;}
         if(CombatReadiness.Engine(Fight,Manager,out _)!=NotReady.Ready||
             CombatReadiness.Seat(Fight,Manager,Right,false)!=NotReady.Ready)return;
-        if(!pilot && Hold()){Invalidate();State("等你先出");return;}
+        if(now<owner.jointAfter || (owner.pilot && owner.NextCombatSeat()!=PartnerSeat))return;
+        if(!owner.pilot && Hold()){Invalidate();State("等你先出");return;}
         var ctx=new CombatContext();
-        var d=new Decision(DecisionKind.Combat,null,1,context:ctx);
+        var d=new Decision(DecisionKind.Combat,null,PartnerSeat,context:ctx);
         if(BoardMoves.Enumerate(Fight,Manager,Run.Players,Left,ctx,d,out _,episode)!=NotReady.Ready)return;
-        d.Actions.RemoveAll(a=>a.Seat!=1 || a.Verb==Verb.UndoEndTurn);
+        d.Actions.RemoveAll(a=>a.Seat!=PartnerSeat || a.Verb==Verb.UndoEndTurn);
         if(!Choose(d,out var a))return;
-        if(a.Seat!=1||!Link.Owns(Run))return;
+        if(a.Seat!=PartnerSeat||!Link.Owns(Run))return;
         var target=a.Target.Object as Creature;
         GameAction? action=null;
         switch(a.Verb)
@@ -228,10 +258,10 @@ internal sealed partial class PairSession : IDisposable
         }
         if(action!=null)
         {
-            next=now+(pilot || PairMenu.Pace==Pacing.Quick?215UL:475UL);
+            next=now+(owner.pilot || PairMenu.Pace==Pacing.Quick?215UL:475UL);
             lastProgress=now;
             Link.Play(Run,action);
-            Committed(1,now+330);
+            owner.Committed(PartnerSeat,now+(owner.pilot?330UL:170UL));
         }
     }
 

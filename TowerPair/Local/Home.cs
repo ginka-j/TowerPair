@@ -46,8 +46,13 @@ internal static partial class PairMenu
         if(opening)
         {
             bool resume=SaveManager.Instance.HasMultiplayerRunSave;
-            start.Text=resume?"继续 AI 双排  ›":"AI 双排  ›";
-            start.TooltipText=resume?"回到上次的队伍，不会放弃已有存档":"和 AI 同屏爬塔，可以自己打或开全自动";
+#if BUNDLED_MODEL
+            start.Text=resume?"继续 AI 组队  ›":"AI 双排 · 2–4 人  ›";
+            start.TooltipText=resume?"回到上次的队伍，不会放弃已有存档":"可带 1 至 3 位 AI 队友，自己打或开全自动。";
+#else
+            start.Text=resume?"继续 AI 组队  ›":"AI 双排  ›";
+            start.TooltipText=resume?"回到上次的队伍":"和一位 AI 队友开局。";
+#endif
             start.Visible=true;start.ResetSize();
         }
         var anchor=native.GetGlobalRect();
@@ -65,8 +70,7 @@ internal static partial class PairMenu
         {
             var local=PlatformUtil.GetLocalPlayerId(PlatformUtil.PrimaryPlatform);
             var saved=SaveManager.Instance.LoadAndCanonicalizeMultiplayerRunSave(local);
-            if(!saved.Success || saved.SaveData?.Players.Count!=2 || saved.SaveData.Players[0].NetId!=local ||
-                saved.SaveData.Players[1].NetId!=SeatLink.Companion)
+            if(!saved.Success || !SeatLink.IsParty(saved.SaveData,local))
             {
                 button.Text="已有联机存档";
                 button.TooltipText="请在多人模式里继续原来的联机局，或切换游戏档案后再开 AI 双排。原存档会保留。";

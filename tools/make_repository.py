@@ -15,6 +15,7 @@ def build():
         'TowerPair/Sdk/vocab/vocab.json','PlayerMod/*.cs','PlayerMod/*.csproj',
         'PlayerMod/README*.md','PlayerMod/BUILD.md','PlayerMod/Full.json','PlayerMod/TowerPair.json',
         'PlayerMod/Inference/**/*.cs','tools/build_player.ps1','tools/package_player.py','tools/make_repository.py',
+        'tools/CompatRef/CompatRef.csproj','tools/CompatRef/Program.cs','tools/CompatRef/packages.lock.json',
         'tools/portable/*.py','runtime/brain.py','qa/*.cs','qa/LeftCheck.csproj','qa/LeftCheck.json',
         'qa/PortableProbe/*.cs','qa/PortableProbe/PortableProbe.csproj','qa/portable_inputs.py',
         'qa/preview.test.cjs','qa/audit.py'
@@ -34,7 +35,7 @@ def build():
             data=p.read_bytes()
             if re.search(rb'(?i)[a-z]:[\\/](?:Users|SteamLibrary|ai-games|ai-video)[\\/]|7656119\d{10}|gh[pousr]_[A-Za-z0-9]{30,}',data) or data.startswith(b'MZ'):
                 raise ValueError('Local path, binary or user identifier '+path)
-            key=zipfile.ZipInfo('TowerPair/'+path,(2026,12,16,0,0,0))
+            key=zipfile.ZipInfo('TowerPair/'+path,(2026,12,19,0,0,0))
             z.writestr(key,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=9)
     with zipfile.ZipFile(stage)as z:
         assert z.testzip() is None and len(z.namelist())==len(names)

@@ -38,7 +38,7 @@ internal sealed partial class PairSession
     {
         static void Postfix(Player __0,uint __1,Task<PlayerChoiceResult> __result)
         {
-            var me=Entry.Current;
+            var me=Entry.BotFor(__0);
             if(me==null || !me.HasBot || me.Right!=__0 || !me.Link.Owns(me.Run) || __result.IsCompleted)return;
             me.Invalidate();
             var prompt=SelectionCapture.Current;
@@ -60,7 +60,7 @@ internal sealed partial class PairSession
     {
         if(q.Posted || q.Completion.IsCompleted)return;
         q.Posted=true;
-        Link.Receive(Run,new PlayerChoiceMessage{choiceId=q.Id,result=choice.ToNetData()});
+        Link.Receive(Run,Right.NetId,new PlayerChoiceMessage{choiceId=q.Id,result=choice.ToNetData()});
         Entry.Log($"Answered {q.Id}");
     }
     private bool Prompt(ulong now)
@@ -70,7 +70,7 @@ internal sealed partial class PairSession
         var question=questions[^1];
         if(question.Posted||BundleReply(question))return true;
         if(mend && question.Prompt==null)
-        { Reply(question,PlayerChoiceResult.FromPlayerId(Left.NetId));mend=false;return true; }
+        { Reply(question,PlayerChoiceResult.FromPlayerId(Run.Players[mendSeat].NetId));mend=false;return true; }
         if(question.Prompt!=null){Select(question);return true;}
         if(question.Relics is {Count:>0} relics)
         {
@@ -84,9 +84,9 @@ internal sealed partial class PairSession
             var options=reward._cards;
             var alternatives=question.Alternatives??=CardRewardAlternative.Generate(reward);
             var ctx=new CardRewardContext{Reward=reward,Options=options,Alternatives=alternatives};
-            var d=new Decision(DecisionKind.CardReward,null,1,context:ctx);
-            for(int i=0;i<options.Count;i++)d.Add(Verb.PickOfferCard,1,GameRef.OfCard(options[i].Card,i));
-            for(int i=0;i<alternatives.Count;i++)d.Add(Verb.ChooseOption,1,GameRef.OfCardRewardAlt(alternatives[i],i));
+            var d=new Decision(DecisionKind.CardReward,null,PartnerSeat,context:ctx);
+            for(int i=0;i<options.Count;i++)d.Add(Verb.PickOfferCard,PartnerSeat,GameRef.OfCard(options[i].Card,i));
+            for(int i=0;i<alternatives.Count;i++)d.Add(Verb.ChooseOption,PartnerSeat,GameRef.OfCardRewardAlt(alternatives[i],i));
             if(!Choose(d,out var a))return true;
             int index=a.Source.Index;
             if(a.Verb==Verb.PickOfferCard)
@@ -125,21 +125,21 @@ internal sealed partial class PairSession
         var set=top.set;
         if(sync.IsRewardsSetCompleted(set))return false;
         var ctx=new RewardContext{Set=set,Terminal=set.Room is CombatRoom};
-        var d=new Decision(DecisionKind.Reward,null,1,context:ctx);
+        var d=new Decision(DecisionKind.Reward,null,PartnerSeat,context:ctx);
         for(int i=0;i<set.Rewards.Count;i++)
         {
             var r=set.Rewards[i];
             if(r.SuccessfullySelected || passed.Contains(r) || r is LinkedRewardSet || r.ParentRewardSet!=null)continue;
             if(r is PotionReward && !Right.HasOpenPotionSlots)continue;
-            if(r is CardUpgradeReward && !Right.Deck.Cards.Any(c=>c.IsUpgradable))continue;
-            d.Add(Verb.ChooseOption,1,GameRef.OfReward(r,i),flags:r is GoldReward?ActionFlags.AutoGold:ActionFlags.None);
+            if(r.GetType().Name=="CardUpgradeReward" && !Right.Deck.Cards.Any(c=>c.IsUpgradable))continue;
+            d.Add(Verb.ChooseOption,PartnerSeat,GameRef.OfReward(r,i),flags:r is GoldReward?ActionFlags.AutoGold:ActionFlags.None);
         }
-        if(!set.DisallowSkipping)d.Add(Verb.Proceed,1);
+        if(!set.DisallowSkipping)d.Add(Verb.Proceed,PartnerSeat);
         if(!Choose(d,out var a))return true;
         next=now+160;
         if(a.Verb==Verb.Proceed)
         {
-            Link.Receive(Run,new RewardSetSkippedMessage{location=Manager.RunLocationTargetedBuffer.CurrentLocation,setId=set.Id});
+            Link.Receive(Run,Right.NetId,new RewardSetSkippedMessage{location=Manager.RunLocationTargetedBuffer.CurrentLocation,setId=set.Id});
             State("收好奖励");return true;
         }
         taking=set.Rewards[a.Source.Index];

@@ -38,32 +38,37 @@ internal sealed partial class PairSession
         };
         return result??$"第 {a.Source.Index+1} 项";
     }
+    private int MendTarget(int seat) => Enumerable.Range(0,count)
+        .Where(i=>i!=seat && Run.Players[i].Creature.IsAlive)
+        .OrderBy(i=>(double)Run.Players[i].Creature.CurrentHp/Math.Max(1,Run.Players[i].Creature.MaxHp))
+        .FirstOrDefault(seat==LocalSeat?PartnerSeat:LocalSeat);
+    private int mendSeat;
     private Decision? CampChoices(int seat)
     {
         var options=Manager.RestSiteSynchronizer?.GetOptionsForPlayer(Run.Players[seat]);
         if(options==null||options.Count==0)return null;
-        var ctx=new RestContext{Options=options,Successes=HasBot && seat==1?campActions:0};
+        var ctx=new RestContext{Options=options,Successes=HasBot && seat==PartnerSeat?campActions:0};
         var d=new Decision(DecisionKind.Rest,null,seat,context:ctx);
         for(int i=0;i<options.Count;i++)
         {
             var o=options[i];
-            if(!o.IsEnabled || (HasBot && seat==1&&o==campPick))continue;
-            d.Add(Verb.ChooseOption,seat,GameRef.OfRestOption(o,i),aux:o is MendRestSiteOption?1-seat:0);
+            if(!o.IsEnabled || (HasBot && seat==PartnerSeat&&o==campPick))continue;
+            d.Add(Verb.ChooseOption,seat,GameRef.OfRestOption(o,i),aux:o is MendRestSiteOption?MendTarget(seat):0);
         }
-        if(HasBot && seat==1 && campActions>0)d.Add(Verb.Proceed,seat);
+        if(HasBot && seat==PartnerSeat && campActions>0)d.Add(Verb.Proceed,seat);
         return d.Actions.Count>0?d:null;
     }
     private Decision? ShopChoices(int seat)
     {
         var p=Run.Players[seat];
-        var market=Manager.MerchantSynchronizer?.GetInventoryFor(p);
-        if(market==null || market._purchaseInFlight)return null;
+        var market=GameApi.Inventory(Run,p);
+        if(market==null || GameApi.Busy(market))return null;
         var d=new Decision(DecisionKind.Shop,null,seat,context:new ShopContext{Inventory=market});
-        var entries=market.AllEntries;
+        var entries=GameApi.Entries(market);
         for(int i=0;i<entries.Count;i++)
         {
             var item=entries[i];
-            if(!item.IsStocked || !item.EnoughGold || item.Id==null)continue;
+            if(!item.IsStocked || !item.EnoughGold || !GameApi.Listed(item))continue;
             if(item is MerchantPotionEntry pot && (pot.Model==null || !p.HasOpenPotionSlots ||
                     !Hook.ShouldProcurePotion(Run,p.Creature.CombatState,pot.Model,p)))continue;
             d.Add(Verb.ChooseOption,seat,GameRef.OfShopEntry(item,i));
@@ -85,7 +90,7 @@ internal sealed partial class PairSession
         }
         if(stopAtShop)return false;
         bool camp=entered is RestSiteRoom;
-        var d=camp?CampChoices(1):ShopChoices(1);
+        var d=camp?CampChoices(PartnerSeat):ShopChoices(PartnerSeat);
         if(d==null)return false;
         if(!Choose(d,out var a))return true;
         if(a.Verb==Verb.Proceed)
@@ -97,11 +102,12 @@ internal sealed partial class PairSession
         {
             campPick=option;
             mend=option is MendRestSiteOption;
+            if(mend)mendSeat=a.Aux;
             exchange=Manager.RestSiteSynchronizer.ChooseOption(Right,a.Source.Index);
         }
-        else if(a.Source.Object is MerchantEntry item && item.Id is uint id && item.IsStocked && item.EnoughGold)
+        else if(a.Source.Object is MerchantEntry item && GameApi.Listed(item) && item.IsStocked && item.EnoughGold)
         {
-            exchange=Manager.MerchantSynchronizer.PurchaseEntry(Right,id);
+            exchange=GameApi.Buy(Run,Right,item,false);
             if(++purchases>=32)stopAtShop=true;
         }
         return true;
@@ -112,7 +118,7 @@ internal sealed partial class PairSession
         if(entered is not TreasureRoom room || sync?.CurrentRelics is not {Count:>0} relics)return null;
         var owner=sync.GetPlayerVote(Run.Players[seat]);
         if(owner?.voteReceived==true)return null;
-        var ctx=new TreasureContext{Room=room,Relics=relics,GoldGained=HasBot && seat==1?Right.Gold-chestGold:0};
+        var ctx=new TreasureContext{Room=room,Relics=relics,GoldGained=HasBot && seat==PartnerSeat?Right.Gold-chestGold:0};
         var d=new Decision(DecisionKind.Treasure,null,seat,subKind:(int)TreasurePhase.Relic,context:ctx);
         foreach(var guest in Run.Players)
         {
@@ -128,19 +134,23 @@ internal sealed partial class PairSession
         if(!chestOpened)
         {
             chestOpened=true;chestGold=Right.Gold;
-            Link.Receive(Run,new TreasureChestOpenedMessage{Location=Manager.RunLocationTargetedBuffer.CurrentLocation});
+            Link.Receive(Run,Right.NetId,new TreasureChestOpenedMessage{Location=Manager.RunLocationTargetedBuffer.CurrentLocation});
             next=now+510;State("开宝箱");return true;
         }
-        if(sync==null || sync._currentRound==voteRound)return false;
-        var d=ChestChoices(1);
+        if(sync==null || GameApi.Round(sync)==voteRound)return false;
+        var d=ChestChoices(PartnerSeat);
         if(d==null)return false;
-        var player=sync.GetPlayerVote(Left);
-        if(player?.voteReceived!=true){State("等你先挑遗物");return true;}
-        // Let the owner keep their first pick whenever the chest offers a different relic.
-        if(d.Actions.Count>1 && player.index is int taken)d.Actions.RemoveAll(a=>a.Source.Index==taken);
+        // Resolve in seating order so two bots cannot reserve the same relic.
+        // The first pick always belongs to the player, including a deliberate skip.
+        for(int i=0;i<PartnerSeat;i++)
+        {
+            var earlier=sync.GetPlayerVote(Run.Players[i]);
+            if(earlier?.voteReceived!=true){State(i==0?"等你先挑遗物":"等队友挑遗物");return true;}
+            if(d.Actions.Count>1 && earlier.index is int taken)d.Actions.RemoveAll(a=>a.Source.Index==taken);
+        }
         if(!Choose(d,out var a))return true;
-        voteRound=sync._currentRound;
-        Link.Play(Run,new PickRelicAction(Right,a.Source.Index,voteRound));
+        voteRound=GameApi.Round(sync);
+        Link.Play(Run,GameApi.Relic(Right,a.Source.Index,voteRound));
         State(WaypointName(a));next=now+490;return true;
     }
 }

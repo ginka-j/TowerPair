@@ -48,7 +48,7 @@ internal sealed partial class PairSession
     private bool EventPick(ulong now)
     {
         var sync=Manager.EventSynchronizer;
-        var options=EventChoices(1);
+        var options=EventChoices(PartnerSeat);
         if(options==null)return false;
         var ev=sync.GetEventForPlayer(Right);
         if(committed!=null && ev.CurrentOptions.Contains(committed))return true;
@@ -73,9 +73,9 @@ internal sealed partial class PairSession
         State(committed.Title?.GetFormattedText()??"已选择事件");
         Entry.Log("Event "+ev.Id.Entry+" #"+index);
         var loc=Manager.RunLocationTargetedBuffer.CurrentLocation;
-        if(ev.IsShared)Link.Receive(Run,new VotedForSharedEventOptionMessage
+        if(ev.IsShared)Link.Receive(Run,Right.NetId,new VotedForSharedEventOptionMessage
             {optionIndex=(uint)index,pageIndex=sync._pageIndex,location=loc});
-        else Link.Receive(Run,new OptionIndexChosenMessage
+        else Link.Receive(Run,Right.NetId,new OptionIndexChosenMessage
             {type=OptionIndexType.Event,optionIndex=(uint)index,location=loc});
         next=now+480;return true;
     }

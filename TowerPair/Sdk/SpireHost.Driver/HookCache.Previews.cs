@@ -86,7 +86,7 @@ internal sealed partial class HookCache
         {
             o |= Ov.DamageMultiplicative;
         }
-        if (Overrides(t, nameof(AbstractModel.ModifyDamageMultiplicativeLate), s_dmgSig))
+        if (!global::TowerPair.Local.GameApi.Classic && Overrides(t, nameof(AbstractModel.ModifyDamageMultiplicativeLate), s_dmgSig))
         {
             o |= Ov.DamageMultiplicativeLate;
         }
@@ -300,7 +300,7 @@ internal sealed partial class HookCache
             }
             for (int i = 0; i < _dmgMulLate.Count; i++)
             {
-                num *= _dmgMulLate[i].ModifyDamageMultiplicativeLate(target, num, props, dealer, cardSource, cardPlay);
+                num *= LateMultiplier(_dmgMulLate[i],target, num, props, dealer, cardSource, cardPlay);
             }
         }
         if (modifyDamageHookType.HasFlag(ModifyDamageHookType.Cap))
@@ -341,11 +341,11 @@ internal sealed partial class HookCache
         {
             PhantomBladesPower => (skipMask & OnceDmgSkipPhantomBlades) != 0,
             VigorPower => (skipMask & OnceDmgSkipVigor) != 0,
-            AimPower => (skipMask & OnceDmgSkipAim) != 0,
+            _ when m.Id.Entry=="AIM_POWER" => (skipMask & OnceDmgSkipAim) != 0,
             LethalityPower => (skipMask & OnceDmgSkipLethality) != 0,
             PenNib => (skipMask & OnceDmgSkipPenNib) != 0,
             GigantificationPower => (skipMask & OnceDmgSkipGigantification) != 0,
-            QuietusPower => (skipMask & OnceDmgSkipQuietus) != 0,
+            _ when m.Id.Entry=="QUIETUS_POWER" => (skipMask & OnceDmgSkipQuietus) != 0,
             _ => false,
         };
     }
@@ -354,7 +354,7 @@ internal sealed partial class HookCache
     {
         return m switch
         {
-            StretchPower => (skipMask & OnceBlkSkipStretch) != 0,
+            _ when m.Id.Entry=="STRETCH_POWER" => (skipMask & OnceBlkSkipStretch) != 0,
             UnmovablePower => (skipMask & OnceBlkSkipUnmovable) != 0,
             Vambrace => (skipMask & OnceBlkSkipVambrace) != 0,
             PaelsLegion => (skipMask & OnceBlkSkipPaelsLegion) != 0,
@@ -398,7 +398,7 @@ internal sealed partial class HookCache
             {
                 if (!ShouldSkipDamageOnce(_dmgMulLate[i], skipMask))
                 {
-                    num *= _dmgMulLate[i].ModifyDamageMultiplicativeLate(target, num, props, dealer, cardSource, null);
+                    num *= LateMultiplier(_dmgMulLate[i],target, num, props, dealer, cardSource, null);
                 }
             }
             decimal cap = decimal.MaxValue;
@@ -435,7 +435,7 @@ internal sealed partial class HookCache
             {
                 if (!ShouldSkipDamageOnce(m, skipMask))
                 {
-                    num *= m.ModifyDamageMultiplicativeLate(target, num, props, dealer, cardSource, null);
+                    if(!global::TowerPair.Local.GameApi.Classic) num *= LateMultiplier(m,target, num, props, dealer, cardSource, null);
                 }
             }
             decimal cap = decimal.MaxValue;
@@ -492,7 +492,7 @@ internal sealed partial class HookCache
                 }
             }
         }
-        else if (!CombatManager.Instance.ShouldSkipCombatEffect)
+        else if (!global::TowerPair.Local.GameApi.SkipEffects)
         {
             foreach (AbstractModel m in combatState.IterateHookListeners())
             {
@@ -956,4 +956,8 @@ internal sealed partial class HookCache
         }
         return Math.Max(0, (int)num);
     }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static decimal LateMultiplier(AbstractModel m,Creature? target,decimal amount,ValueProp props,
+        Creature? dealer,CardModel? source,CardPlay? play) =>
+        m.ModifyDamageMultiplicativeLate(target,amount,props,dealer,source,play);
 }

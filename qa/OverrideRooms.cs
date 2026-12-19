@@ -20,10 +20,24 @@ namespace TowerPair.Tests;
 public static partial class PlayLeft
 {
     static bool usedEvent,bossTest;
+#if PUBLIC_111
+    [HarmonyPatch(typeof(MegaCrit.Sts2.Core.GameActions.VoteForMapCoordAction), MethodType.Constructor,
+        typeof(Player),typeof(MapLocation),typeof(MegaCrit.Sts2.Core.Multiplayer.Game.MapVote?))]
+    static class PlanRoom
+    {
+        static void Prefix(Player __0,ref MegaCrit.Sts2.Core.Multiplayer.Game.MapVote? __2)
+        {
+            if (__0.NetId != RunManager.Instance.NetService.NetId || __2 is not {} dest) return;
+            Plan(ref dest.coord);
+            __2=dest;
+        }
+        static void Plan(ref MapCoord __0)
+#else
     [HarmonyPatch(typeof(MegaCrit.Sts2.Core.Multiplayer.Game.MapSelectionSynchronizer),"OnLocalPlayerVotedFor")]
     static class PlanRoom
     {
         static void Prefix(ref MapCoord __0)
+#endif
         {
             if(Arg("AUTO")!="yes")return;
             var run=RunManager.Instance.DebugOnlyGetState()!;

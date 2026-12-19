@@ -43,4 +43,19 @@ key('F10');assert.match(get('modeInfo').textContent,/两边都暂停/);
 key('F8');get('auto').click();key('F8');assert.match(get('pace').textContent,/等我打完/);
 assert.equal(get('tag').textContent,'建议');assert(!get('pace').disabled);
 get('auto').click();get('reset').click();assert.equal(get('auto').textContent,'全自动');
-console.log('OK 8 scenes, keyboard, fold, pace, advice, pause, auto, handback, drag, reset');
+for (const [id,n] of [['four',4],['three',3],['two',2]]) {
+  get(id).click();
+  assert.equal(get(id).attrs['aria-pressed'],'true');
+  if(n===2)break;
+  for (const tab of tabs) {
+    tab.click();
+    const lines=get('bot').textContent.split('\n');
+    assert.equal(lines.length,n-1);
+    lines.forEach((t,i)=>assert(t.startsWith((i+2)+'P ')&&!t.includes('undefined')));
+    assert(get('grip').textContent.includes(n+' 人试用'));
+  }
+  get('auto').click();assert(get('grip').textContent.includes(n+' 人自动'));
+  key('F10');assert.equal(get('bot').textContent.split('等待继续').length,n);
+  get('auto').click();
+}
+console.log('OK 8 scenes x 2/3/4 seats, keyboard, fold, pace, advice, pause, auto, handback, drag, reset');
